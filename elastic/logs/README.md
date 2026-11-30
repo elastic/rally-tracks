@@ -261,6 +261,7 @@ The following parameters are available:
 * `initial_indices_count` (default: 0) - Number of initial indices to create, each containing `100` auditbeat style documents. Parameter is applicable in [many-shards-quantitative challenge](#many-shards-quantitative-many-shards-quantitative) and in [many-shards-snapshots challenge](#many-shards-snapshots-many-shards-snapshots).
 * `ingest_percentage` (default: 100) - A number in (0, 100] that scales the number of documents derived from `raw_data_volume_per_day`. Generated timestamps still cover the whole date range, so the same period is indexed with proportionally fewer documents. Supported by the `logging-indexing` and `logging-indexing-querying` challenges.
 * `index_mode` (default: unset): What index mode to use. Accepted values: `standard`, `logs` or `logsdb_columnar`. 
+* `mapping` (default: `mapped`): `mapped` installs the integration package templates. `unmapped` and `flattened` instead install one `logs-*-*` template that maps `@timestamp` and `message`, plus the `data_stream.*` `constant_keyword` fields inherited from `logs@mappings`. `unmapped` sets root `dynamic: false`, so other fields are not indexed. `flattened` sets root `dynamic: flattened`, so other fields are kept in the `_unmapped` sink without being mapped; it requires `index_mode: logsdb_columnar`.
 * `force_merge_max_num_segments` (default: unset): An integer specifying the max amount of segments the force-merge operation should use. Only supported in `logging-querying` track.
 * `include_non_serverless_index_settings` (default: true for non-serverless clusters, false for serverless clusters): Whether to include non-serverless index settings.
 * `codec` (default: unset): Configured the `index.codec` index setting, which controls how stored fields get stored / compressed.
@@ -281,10 +282,11 @@ The following parameters are available:
 * `clear_blob_cache` (default: `false`) - When benchmarking Serverless, clears the blob cache before every search, aggregation and ESQL query so each request is a cold run. The clear request is excluded from the measured time. Ignored on non-serverless clusters.
 * `query_workflows` (optional) - A list of workflows to execute. By default, all workflows are used.
 * `include_esql_queries` (default: true for non-serverless clusters, false for serverless clusters): Whether to include ESQL and ESQL-related queries.
+* `include_string_skipper_queries` (default: true): Whether the `logging-querying` challenge runs the `string-*` operations, which cover sorted, clustered and unclustered keyword columns with term, terms, range and wildcard queries. The operations use the same definitions in every index mode. Select them with the `string-skipper` task tag. The operations run only with `mapping: mapped`, because `unmapped` and `flattened` leave their fields unmapped and the searches would return no hits.
 * `use_doc_values_skipper` (default: true) - Enable doc_values_skippers, and remove indexes on host.name and @timestamp
 
 ### Snapshot parameters
-* `snapshot_counts` (default: `100`) - Specifies the number of back to back snapshots to issue and wait until all have completed. Applicable only to [many-shards-snapshots challenge](#many-shards-snapshots-many-shards-snapshots).
+* `snapshot_counts` (default: `100`) - Specifies the number of snapshots to submit concurrently and wait until all have completed. Applicable only to [many-shards-snapshots challenge](#many-shards-snapshots-many-shards-snapshots).
 * `snapshot_repo_name` (default: `logging`) - Snapshot repository name.
 * `snapshot_repo_type` (default: `s3`) - Other valid choices can be `gcs` and `azure`.
 * `snapshot_repo_settings` (default: 
@@ -371,7 +373,7 @@ Note: If the indexing load is higher than the cluster can support, a time lag wi
 
 ### Many Shards Snapshots (many-shards-snapshots)
 
-This benchmarks aims to track performance and stability improvements related to snapshots in use cases with a high shard count. The challenge creates and indexes into initial set of indices (count controlled by `data.initial.indices` param); each index receives 100 auditbeat-like documents. Issues a number of sequential create snapshot requests (non blocking, using `wait_for_completion=false`), configurable via `snapshot_counts`. Waits until all snapshots have completed. The performance can be evaluated by the `service_time` of the `wait-for-snapshots` task.
+This benchmarks aims to track performance and stability improvements related to snapshots in use cases with a high shard count. The challenge creates and indexes into initial set of indices (count controlled by `data.initial.indices` param); each index receives 100 auditbeat-like documents. Submits create snapshot requests concurrently, with one client per request and the count configurable via `snapshot_counts`. Like ILM acting on independent indices, submission does not wait for another request to return. Requests use `wait_for_completion=false`, so the create request timings continue to measure snapshot initialization rather than completion. Waits until all snapshots have completed. The performance can be evaluated by the `service_time` of the `wait-for-snapshots` task.
 
 Note that this challenge requires you to be able to successfully create a snapshot repository using the `snapshot_repo_type`, and `many_shards_snapshot_repo_settings` track parameters.
 

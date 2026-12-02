@@ -15,7 +15,7 @@
     "index.mapping.source.mode": {{ source_mode | default("stored") | tojson }}
   },
   "mappings": {
-    "dynamic": false,
+    "dynamic": {{ ("flattened" if (unmapped_sink | default(false)) else false) | tojson }},
     "properties": {
 {% for i in range(0, 898) %}
       "field_{{ i }}": { "type": "keyword" },

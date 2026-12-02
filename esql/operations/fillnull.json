@@ -1,0 +1,84 @@
+{#
+  FILLNULL runtime probes (elastic/elasticsearch#163220). FILLNULL is rewritten to EVAL + COALESCE, so a filled column
+  becomes a COALESCE reference rather than a field: filters, TopN and grouping can no longer be pushed to Lucene, and
+  each filled column copies the page's block array. Every probe is paired with the identical query without FILLNULL so
+  the cost of the command can be read as a ratio.
+
+  These run over the already-indexed unmapped_bench_full_mapped_{dense,sparse} indices (998 keyword fields each): dense is
+  mostly non-null (fill is a no-op but still pays the rewrite cost) and sparse is mostly null (fill is active), which
+  gives the mostly-null vs mostly-non-null comparison. FILLNULL must be available on the target cluster (snapshot / 9.7+).
+#}
+{%- macro fn_keep(n) -%}
+{%- for i in range(n) -%}
+{%- if not loop.first %}, {% endif -%}field_{{ i }}
+{%- endfor -%}
+{%- endmacro -%}
+
+{% set fillnull_densities = ["dense", "sparse"] %}
+{% for density in fillnull_densities %}
+    {# Cost of filling one column. #}
+    {
+      "name": "fillnull_one_column_baseline_{{ density }}",
+      "operation-type": "esql",
+      "query": "FROM unmapped_bench_full_mapped_{{ density }} | KEEP field_0 | LIMIT 1000"
+    },
+    {
+      "name": "fillnull_one_column_{{ density }}",
+      "operation-type": "esql",
+      "query": "FROM unmapped_bench_full_mapped_{{ density }} | FILLNULL \"x\" ON field_0 | KEEP field_0 | LIMIT 1000"
+    },
+    {# Filter on a filled column: the filled column is a COALESCE reference, so the filter is no longer pushed to Lucene. #}
+    {
+      "name": "fillnull_filter_baseline_{{ density }}",
+      "operation-type": "esql",
+      "query": "FROM unmapped_bench_full_mapped_{{ density }} | WHERE field_0 == \"x\" | KEEP field_0 | LIMIT 1000"
+    },
+    {
+      "name": "fillnull_filter_{{ density }}",
+      "operation-type": "esql",
+      "query": "FROM unmapped_bench_full_mapped_{{ density }} | FILLNULL \"x\" ON field_0 | WHERE field_0 == \"x\" | KEEP field_0 | LIMIT 1000"
+    },
+    {# SORT on a filled column | LIMIT: the TopN is no longer pushed to Lucene either. #}
+    {
+      "name": "fillnull_sort_baseline_{{ density }}",
+      "operation-type": "esql",
+      "query": "FROM unmapped_bench_full_mapped_{{ density }} | KEEP field_0 | SORT field_0 | LIMIT 1000"
+    },
+    {
+      "name": "fillnull_sort_{{ density }}",
+      "operation-type": "esql",
+      "query": "FROM unmapped_bench_full_mapped_{{ density }} | FILLNULL \"x\" ON field_0 | KEEP field_0 | SORT field_0 | LIMIT 1000"
+    },
+    {# STATS ... BY a filled keyword column: grouping can no longer use ordinals. #}
+    {
+      "name": "fillnull_stats_baseline_{{ density }}",
+      "operation-type": "esql",
+      "query": "FROM unmapped_bench_full_mapped_{{ density }} | STATS COUNT(*) BY field_0 | LIMIT 100"
+    },
+    {
+      "name": "fillnull_stats_{{ density }}",
+      "operation-type": "esql",
+      "query": "FROM unmapped_bench_full_mapped_{{ density }} | FILLNULL \"x\" ON field_0 | STATS COUNT(*) BY field_0 | LIMIT 100"
+    },
+    {# FILLNULL DEFAULT ON * over a wide index (hundreds of columns), without and with a KEEP before it. #}
+    {
+      "name": "fillnull_all_baseline_{{ density }}",
+      "operation-type": "esql",
+      "query": "FROM unmapped_bench_full_mapped_{{ density }} | LIMIT 1000"
+    },
+    {
+      "name": "fillnull_all_{{ density }}",
+      "operation-type": "esql",
+      "query": "FROM unmapped_bench_full_mapped_{{ density }} | FILLNULL DEFAULT ON * | LIMIT 1000"
+    },
+    {
+      "name": "fillnull_all_keep100_baseline_{{ density }}",
+      "operation-type": "esql",
+      "query": "FROM unmapped_bench_full_mapped_{{ density }} | KEEP {{ fn_keep(100) }} | LIMIT 1000"
+    },
+    {
+      "name": "fillnull_all_keep100_{{ density }}",
+      "operation-type": "esql",
+      "query": "FROM unmapped_bench_full_mapped_{{ density }} | KEEP {{ fn_keep(100) }} | FILLNULL DEFAULT ON * | LIMIT 1000"
+    }{% if not loop.last %},{% endif %}
+{% endfor %}

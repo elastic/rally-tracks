@@ -95,6 +95,21 @@ Per type, the probes cover:
 * `unmapped_typed_mix_load_cast_<type>` — same query with an explicit `TO_LONG`/`TO_DOUBLE`/`TO_BOOLEAN`/`TO_IP`/`TO_DATETIME` cast; expected to track the bare-`KEEP` `load` variant closely, since the auto-cast already applies
 * `unmapped_typed_mix_load_where_<type>` — `boolean`/`ip`/`datetime` only — a `WHERE` comparison against a string literal, exercising the narrower *implicit-cast-in-expression* mechanism (only `datetime`, `date_nanos`, `ip`, `version`, `boolean` get this; numeric types need an explicit `TO_X` in expressions even though the field itself still auto-casts under a bare `KEEP`)
 
+#### FILLNULL probes (`fillnull_*`)
+
+These probes ([elastic/elasticsearch#163220](https://github.com/elastic/elasticsearch/issues/163220)) measure the runtime cost of `FILLNULL`, which is rewritten to `EVAL` + `COALESCE`: a filled column becomes a `COALESCE` reference rather than a field, so filters, TopN and grouping can no longer be pushed to Lucene, and each filled column copies the page's block array. They reuse the `unmapped_bench_full_mapped_{dense,sparse}` indices — `dense` is mostly non-null (fill is a no-op but still pays the rewrite cost) and `sparse` is mostly null (fill is active) — and require `FILLNULL` on the target cluster (snapshot / 9.7+).
+
+Every probe is paired with the identical query without `FILLNULL`, so the cost is the ratio of the two:
+
+* `fillnull_one_column_<density>` vs `fillnull_one_column_baseline_<density>` — the cost of filling one column
+* `fillnull_filter_<density>` vs `fillnull_filter_baseline_<density>` — `WHERE` on a filled column (no Lucene pushdown)
+* `fillnull_sort_<density>` vs `fillnull_sort_baseline_<density>` — `SORT <filled> | LIMIT` (no Lucene TopN)
+* `fillnull_stats_<density>` vs `fillnull_stats_baseline_<density>` — `STATS ... BY <filled keyword>` (no ordinals)
+* `fillnull_all_<density>` vs `fillnull_all_baseline_<density>` — `FILLNULL DEFAULT ON *` over the wide index (998 columns)
+* `fillnull_all_keep100_<density>` vs `fillnull_all_keep100_baseline_<density>` — the same `ON *` with a `KEEP` of 100 columns before it
+
+Compare `dense` against `sparse` for the mostly-non-null vs mostly-null cost of the same probe.
+
 ### Snapshot parameters
 * `snapshot_counts` (default: `100`) - Specifies the number of back to back snapshots to issue and wait until all have completed. Applicable only to [many-shards-snapshots challenge](#many-shards-snapshots-many-shards-snapshots).
 * `snapshot_repo_name` (default: `logging`) - Snapshot repository name.

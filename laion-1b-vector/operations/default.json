@@ -1,0 +1,54 @@
+{%- set p_dataset = dataset | default("1b") %}
+{%- set p_ground_truth_file = recall_ground_truth_file | default({"1b": "queries-recall.json.bz2", "100m": "queries-recall-100m.json.bz2", "10m": "queries-recall-10m.json.bz2", "1m": "queries-recall-1m.json.bz2"}.get(p_dataset, "queries-recall-" ~ p_dataset ~ ".json.bz2")) %}
+{%- set p_search_ops = (search_ops | default([(10, 30), (10, 50), (10, 100), (10, 200), (10, 500), (100, 300), (100, 1000)])) %}
+{
+  "name": "create-index",
+  "operation-type": "create-index",
+  "settings": {{ index_settings | default({}) | tojson }}
+},
+{
+  "name": "check-cluster-health",
+  "operation-type": "cluster-health",
+  "request-params": {
+    "wait_for_status": "green"
+  },
+  "retry-until-success": true
+},
+{
+  "name": "index-append",
+  "operation-type": "bulk",
+  "corpora": {{ corpora | default(["laion-" ~ p_dataset]) | tojson }},
+  "bulk-size": {{ bulk_size | default(500) }},
+  "ingest-percentage": {{ ingest_percentage | default(100) }}
+}
+{%- for op in p_search_ops %},
+{
+  "name": "knn-search-{{ op[0] }}-{{ op[1] }}",
+  "operation-type": "search",
+  "param-source": "knn-param-source",
+  "k": {{ op[0] }},
+  "num-candidates": {{ op[1] }}
+  {%- if oversample_rescore is defined %},
+  "oversample-rescore": {{ oversample_rescore }}
+  {%- endif %}
+}
+{%- if op[0] <= 100 %},
+{
+  "name": "knn-recall-{{ op[0] }}-{{ op[1] }}",
+  "operation-type": "knn-recall",
+  "param-source": "knn-recall-param-source",
+  "ground-truth-file": {{ p_ground_truth_file | tojson }},
+  "k": {{ op[0] }},
+  "num-candidates": {{ op[1] }}
+  {%- if oversample_rescore is defined %},
+  "oversample-rescore": {{ oversample_rescore }}
+  {%- endif %}
+  {%- if recall_num_queries is defined %},
+  "num-queries": {{ recall_num_queries }}
+  {%- endif %}
+  {%- if recall_scores_reliable is defined %},
+  "scores-reliable": {{ recall_scores_reliable | tojson }}
+  {%- endif %}
+}
+{%- endif %}
+{%- endfor %}

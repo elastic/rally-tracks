@@ -1,0 +1,327 @@
+# Licensed to Elasticsearch B.V. under one or more contributor
+# license agreements. See the NOTICE file distributed with
+# this work for additional information regarding copyright
+# ownership. Elasticsearch B.V. licenses this file to you under
+# the Apache License, Version 2.0 (the "License"); you may
+# not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# 	http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+import importlib.util
+import json
+import pathlib
+
+import jinja2
+import pytest
+
+TRACK_DIR = pathlib.Path(__file__).parents[1]
+
+_spec = importlib.util.spec_from_file_location("laion_1b_vector_track", TRACK_DIR / "track.py")
+track_module = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(track_module)
+
+
+def _render(subdir, template, **params):
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(TRACK_DIR / subdir)))
+    return env.get_template(template).render(**params)
+
+
+def render_operations(**params):
+    return json.loads(f"[{_render('operations', 'default.json', **params)}]")
+
+
+def render_challenge(**params):
+    return json.loads(_render("challenges", "default.json", **params))
+
+
+def render_index(**params):
+    return json.loads(_render(".", "index.json", **params))
+
+
+class TestRenderedIndex:
+    def test_defaults(self):
+        index = render_index()
+        settings = index["settings"]["index"]
+        assert settings["mode"] == "vectordb_document"
+        assert settings["number_of_shards"] == 20
+        assert settings["number_of_replicas"] == 0
+        props = index["mappings"]["properties"]
+        assert props["emb"]["index_options"] == {"type": "bbq_hnsw"}
+        assert props["emb"]["similarity"] == "dot_product"
+        assert props["emb"]["dims"] == 768
+        assert "element_type" not in props["emb"]
+        assert props["vid"] == {"type": "integer", "index": False, "doc_values": True}
+
+    def test_shards_depend_on_dataset(self):
+        assert render_index(dataset="1m")["settings"]["index"]["number_of_shards"] == 1
+        assert render_index(dataset="10m")["settings"]["index"]["number_of_shards"] == 1
+        assert render_index(dataset="100m")["settings"]["index"]["number_of_shards"] == 2
+        assert render_index(dataset="100m", number_of_shards=7)["settings"]["index"]["number_of_shards"] == 7
+
+    def test_custom_index_mode_and_vector_options(self):
+        index = render_index(
+            index_mode="standard",
+            vector_index_type="int8_hnsw",
+            vector_index_element_type="bfloat16",
+            hnsw_m=32,
+            hnsw_ef_construction=200,
+        )
+        assert index["settings"]["index"]["mode"] == "standard"
+        emb = index["mappings"]["properties"]["emb"]
+        assert emb["element_type"] == "bfloat16"
+        assert emb["index_options"] == {"type": "int8_hnsw", "m": 32, "ef_construction": 200}
+
+    def test_serverless_omits_shard_settings(self):
+        settings = render_index(build_flavor="serverless")["settings"]["index"]
+        assert "number_of_shards" not in settings
+        assert settings["mode"] == "vectordb_document"
+
+
+class TestRenderedOperations:
+    def test_corpus_follows_dataset(self):
+        bulk = next(o for o in render_operations() if o["name"] == "index-append")
+        assert bulk["corpora"] == ["laion-1b"]
+        bulk = next(o for o in render_operations(dataset="1m") if o["name"] == "index-append")
+        assert bulk["corpora"] == ["laion-1m"]
+
+    def test_search_ops(self):
+        ops = render_operations(search_ops=[(10, 15)], oversample_rescore=2)
+        search = next(o for o in ops if o["name"] == "knn-search-10-15")
+        recall = next(o for o in ops if o["name"] == "knn-recall-10-15")
+        assert search["k"] == 10 and search["num-candidates"] == 15 and search["oversample-rescore"] == 2
+        assert recall["k"] == 10 and recall["num-candidates"] == 15
+
+    def test_no_recall_operation_for_k_above_ground_truth_size(self):
+        names = [o["name"] for o in render_operations(search_ops=[(10, 30), (200, 400)])]
+        assert "knn-search-200-400" in names
+        assert "knn-recall-10-30" in names
+        assert "knn-recall-200-400" not in names
+
+    def test_unknown_dataset_has_no_ground_truth(self):
+        recall = next(o for o in render_operations(dataset="bogus") if o["name"] == "knn-recall-10-30")
+        assert not (TRACK_DIR / recall["ground-truth-file"]).is_file()
+
+    def test_ground_truth_file_follows_dataset(self):
+        for dataset, expected in track_module.GROUND_TRUTH_FILES.items():
+            recall = next(o for o in render_operations(dataset=dataset) if o["name"] == "knn-recall-10-30")
+            assert recall["ground-truth-file"] == expected
+            assert (TRACK_DIR / expected).is_file()
+        recall = next(
+            o for o in render_operations(dataset="1m", recall_ground_truth_file="custom.json.bz2") if o["name"] == "knn-recall-10-30"
+        )
+        assert recall["ground-truth-file"] == "custom.json.bz2"
+
+
+class TestTrackJson:
+    def test_1m_corpus_uses_its_own_file(self):
+        source = (TRACK_DIR / "track.json").read_text()
+        corpora_start = source.index('"corpora":')
+        corpora_end = source.index('"operations":')
+        corpora = json.loads(source[corpora_start + len('"corpora":') : corpora_end].strip().rstrip(","))
+        laion_1m = next(c for c in corpora if c["name"] == "laion-1m")
+        assert [d["source-file"] for d in laion_1m["documents"]] == ["laion-1b-documents_base64-1m.json.zst"]
+        assert laion_1m["documents"][0]["document-count"] == 1_000_000
+        assert laion_1m["documents"][0]["uncompressed-bytes"] == 4_119_888_890
+
+
+class TestRenderedChallenge:
+    def test_default_schedule(self):
+        names = [step.get("name") for step in render_challenge()["schedule"]]
+        assert names.index("index-append") < names.index("wait-until-merges-finish") < names.index("search-knn-10-30-single-client")
+        assert "recall-knn-10-30" in names
+        assert not any("force-merge" in (n or "") for n in names)
+
+    def test_recall_for_datasets_with_ground_truth(self):
+        for dataset in ("1b", "100m", "10m", "1m"):
+            names = [step.get("name") for step in render_challenge(dataset=dataset)["schedule"]]
+            assert "recall-knn-10-30" in names and "recall-knn-100-1000" in names
+
+    def test_no_recall_for_k_above_ground_truth_size(self):
+        names = [step.get("name") for step in render_challenge(search_ops=[(10, 30), (200, 400)])["schedule"]]
+        assert "recall-knn-10-30" in names
+        assert "search-knn-200-400-single-client" in names
+        assert "recall-knn-200-400" not in names
+
+    def test_recall_can_be_disabled(self):
+        names = [step.get("name") for step in render_challenge(dataset="1m", include_recall=False)["schedule"]]
+        assert not any((n or "").startswith("recall-") for n in names)
+
+
+def hits(*vids, score=0.9):
+    return [(vid, score) for vid in vids]
+
+
+class TestTieAwareRecall:
+    def test_no_ties_equals_plain_recall(self):
+        gt = [[1, 0.1], [2, 0.2], [3, 0.3], [4, 0.4]]
+        assert track_module.compute_query_recall(hits(1, 3), gt, k=2) == (1, 2, False, False)
+
+    def test_tied_duplicates_are_all_correct(self):
+        # five exact duplicates at distance 0, k=2: any two of them are a perfect answer
+        gt = [[10, 0.0], [11, 0.0], [12, 0.0], [13, 0.0], [14, 0.0], [20, 0.1]]
+        assert track_module.compute_query_recall(hits(13, 14), gt, k=2) == (2, 2, False, False)
+
+    def test_matches_are_capped_at_k(self):
+        gt = [[10, 0.0], [11, 0.0], [12, 0.0], [20, 0.1]]
+        matches, effective_k, _, _ = track_module.compute_query_recall(hits(10, 11, 12), gt, k=2)
+        assert matches == effective_k == 2
+
+    def test_tie_reaching_end_of_list_is_truncated(self):
+        gt = [[10, 0.0], [11, 0.0], [12, 0.0]]
+        assert track_module.compute_query_recall(hits(10), gt, k=1)[2] is True
+
+    def test_k_equal_to_list_length_without_tie_is_not_truncated(self):
+        gt = [[1, 0.1], [2, 0.2], [3, 0.3]]
+        assert track_module.compute_query_recall(hits(1, 2, 3), gt, k=3) == (3, 3, False, False)
+
+    def test_k_equal_to_list_length_with_tie_is_truncated(self):
+        gt = [[1, 0.1], [2, 0.3], [3, 0.3]]
+        assert track_module.compute_query_recall(hits(1, 2, 3), gt, k=3)[2] is True
+
+    def test_epsilon(self):
+        gt = [[1, 0.1], [2, 0.1000004], [3, 0.2]]
+        assert track_module.compute_query_recall(hits(2), gt, k=1)[0] == 1
+        assert track_module.compute_query_recall(hits(2), gt, k=1, epsilon=1e-8)[0] == 0
+
+
+class TestTruncatedTieResolution:
+    # four listed duplicates at distance 0 fill the whole ground-truth list; more duplicates exist in the dataset
+    GT = [[10, 0.0], [11, 0.0], [12, 0.0], [13, 0.0]]
+
+    def test_unlisted_hits_with_anchor_score_are_correct(self):
+        # 10 and 11 are listed anchors; 98 and 99 are unlisted duplicates with the same score
+        result = track_module.compute_query_recall(hits(10, 11, 98, 99, score=1.0), self.GT, k=4, scores_reliable=True)
+        assert result == (4, 4, True, True)
+
+    def test_unlisted_hits_with_lower_score_are_misses(self):
+        h = [(10, 1.0), (11, 1.0), (98, 0.95), (99, 0.95)]
+        assert track_module.compute_query_recall(h, self.GT, k=4, scores_reliable=True) == (2, 4, True, True)
+
+    def test_duplicates_of_each_other_without_anchor_are_not_credited(self):
+        # all hits share a score but none is a listed tied neighbor: unresolved, lower bound
+        result = track_module.compute_query_recall(hits(97, 98, 99, score=1.0), self.GT, k=2, scores_reliable=True)
+        assert result == (0, 2, True, False)
+
+    def test_unreliable_scores_keep_lower_bound(self):
+        result = track_module.compute_query_recall(hits(10, 98, score=1.0), self.GT, k=2, scores_reliable=False)
+        assert result == (1, 2, True, False)
+
+    def test_non_truncated_query_ignores_scores(self):
+        gt = [[10, 0.0], [11, 0.0], [20, 0.1]]
+        result = track_module.compute_query_recall(hits(10, 98, score=1.0), gt, k=2, scores_reliable=True)
+        assert result == (1, 2, False, False)
+
+
+class TestScoresFromStoredVectors:
+    def test_unquantized_types(self):
+        assert track_module.scores_from_stored_vectors({"type": "hnsw"}, None) is True
+        assert track_module.scores_from_stored_vectors({"type": "flat"}, 0) is True
+
+    def test_bbq_default_oversample_in_mapping(self):
+        options = {"type": "bbq_hnsw", "rescore_vector": {"oversample": 3.0}}
+        assert track_module.scores_from_stored_vectors(options, None) is True
+        assert track_module.scores_from_stored_vectors(options, 0) is False
+
+    def test_quantized_without_rescore(self):
+        assert track_module.scores_from_stored_vectors({"type": "int8_hnsw"}, None) is False
+        assert track_module.scores_from_stored_vectors({"type": "int8_hnsw"}, 2.0) is True
+
+
+class FakeIndices:
+    def __init__(self, index_options):
+        self._index_options = index_options
+
+    async def get_mapping(self, index):
+        return {index: {"mappings": {"properties": {"emb": {"index_options": self._index_options}}}}}
+
+
+class FakeEs:
+    """Returns the ground-truth top-k for every query, replacing listed tied neighbors with unlisted duplicates."""
+
+    def __init__(self, ground_truth_by_vector, index_options, replace_listed_ties=False):
+        self.indices = FakeIndices(index_options)
+        self._gt = ground_truth_by_vector
+        self._replace = replace_listed_ties
+
+    async def search(self, index, request_cache, size, body):
+        gt = self._gt[tuple(body["knn"]["query_vector"][:8])]
+        kth_distance = gt[size - 1][1]
+        truncated = gt[-1][1] == kth_distance
+        result = []
+        kept_anchor = False
+        for vid, distance in gt[:size]:
+            # for truncated queries, keep one listed tied hit as anchor and replace the other tied hits with
+            # unlisted duplicates (same distance, so same score)
+            if self._replace and truncated and distance == kth_distance:
+                if kept_anchor:
+                    vid = 10**10 + vid
+                kept_anchor = True
+            result.append({"_score": (2 - distance) / 2, "fields": {"vid": [vid]}})
+        return {"hits": {"hits": result}}
+
+
+def _load_ground_truth(n):
+    import bz2
+
+    gt = {}
+    with bz2.open(TRACK_DIR / "queries-recall.json.bz2", "rt") as f:
+        for line in f:
+            q = json.loads(line)
+            gt[tuple(q["emb"][:8])] = q["ids"]
+            if len(gt) >= n:
+                break
+    return gt
+
+
+@pytest.mark.asyncio
+class TestKnnRecallRunner:
+    PARAMS = {"index": "laion", "cache": False, "k": 10, "num_candidates": 20, "oversample_rescore": None, "num_queries": 2000}
+
+    async def _run(self, **fake_kwargs):
+        es = FakeEs(_load_ground_truth(2000), **fake_kwargs)
+        return await track_module.KnnRecallRunner()(es, dict(self.PARAMS))
+
+    async def test_perfect_results(self):
+        result = await self._run(index_options={"type": "bbq_hnsw", "rescore_vector": {"oversample": 3.0}})
+        assert result["avg_recall"] == 1.0
+        assert result["num_queries"] == 2000
+        assert result["scores_reliable"] is True
+        assert result["queries_with_unresolved_truncated_ties"] == 0
+
+    async def test_unlisted_ties_resolved_with_reliable_scores(self):
+        result = await self._run(index_options={"type": "bbq_hnsw", "rescore_vector": {"oversample": 3.0}}, replace_listed_ties=True)
+        assert result["queries_with_truncated_ties"] > 0
+        assert result["avg_recall"] == 1.0
+        assert result["queries_with_unresolved_truncated_ties"] == 0
+
+    async def test_unlisted_ties_are_lower_bound_without_rescore(self):
+        result = await self._run(index_options={"type": "int8_hnsw"}, replace_listed_ties=True)
+        assert result["scores_reliable"] is False
+        assert result["avg_recall"] < 1.0
+        assert result["queries_with_unresolved_truncated_ties"] == result["queries_with_truncated_ties"] > 0
+
+
+class _FakeTrack:
+    indices = []
+
+
+class TestKnnRecallParamSource:
+    def test_defaults(self):
+        params = track_module.KnnRecallParamSource(_FakeTrack(), {"k": 100}).params()
+        assert params["k"] == 100 and params["ground_truth_file"] == track_module.QUERIES_RECALL_FILENAME
+
+    def test_rejects_k_above_ground_truth_size(self):
+        with pytest.raises(ValueError, match="k <= 100"):
+            track_module.KnnRecallParamSource(_FakeTrack(), {"k": 101})
+
+    def test_rejects_missing_ground_truth_file(self):
+        with pytest.raises(ValueError, match="not found"):
+            track_module.KnnRecallParamSource(_FakeTrack(), {"ground-truth-file": "queries-recall-bogus.json.bz2"})

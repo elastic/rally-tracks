@@ -1,0 +1,727 @@
+{% import "rally.helpers" as rally with context %}
+{
+  "version": 2,
+  "description": "Benchmark for vector search with 1B LAION CLIP embeddings (768-dim, L2-normalized)",
+  "indices": [
+    {
+      "name": "laion",
+      "body": "index.json"
+    }
+  ],
+  "corpora": [
+    {
+      "name": "laion-1b",
+      "base-url": "https://rally-tracks.elastic.co/laion-1b",
+      "meta": {
+        "description": "Full LAION 1B dataset (1,000,000,000 vectors)"
+      },
+      "documents": [
+        {
+          "source-file": "laion-1b-documents_base64-000.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30334814612,
+          "uncompressed-bytes": 41208888890
+        },
+        {
+          "source-file": "laion-1b-documents_base64-001.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30322476758,
+          "uncompressed-bytes": 41220000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-002.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30322214963,
+          "uncompressed-bytes": 41220000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-003.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30322899834,
+          "uncompressed-bytes": 41220000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-004.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30323174412,
+          "uncompressed-bytes": 41220000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-005.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30322925494,
+          "uncompressed-bytes": 41220000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-006.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30322548541,
+          "uncompressed-bytes": 41220000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-007.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30322329963,
+          "uncompressed-bytes": 41220000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-008.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30322681111,
+          "uncompressed-bytes": 41220000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-009.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30322478787,
+          "uncompressed-bytes": 41220000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-010.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316128593,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-011.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316701956,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-012.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315756181,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-013.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316000119,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-014.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316252661,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-015.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315731930,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-016.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315693129,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-017.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316187418,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-018.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315524865,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-019.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315893168,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-020.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315844244,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-021.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315607770,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-022.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315712451,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-023.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316250425,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-024.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315919150,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-025.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316888908,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-026.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315751521,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-027.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315423293,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-028.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315680017,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-029.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316213480,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-030.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315295137,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-031.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315784469,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-032.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316120953,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-033.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316106215,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-034.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316215468,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-035.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316350073,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-036.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316201588,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-037.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316078964,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-038.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316217669,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-039.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315557884,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-040.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316025866,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-041.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315366705,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-042.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315840826,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-043.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316365281,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-044.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315794441,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-045.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316233780,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-046.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316020114,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-047.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315797338,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-048.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315681338,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-049.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315451580,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-050.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315708278,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-051.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315889400,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-052.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316226736,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-053.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316121963,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-054.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316205171,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-055.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316402548,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-056.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315764315,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-057.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315833303,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-058.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315822841,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-059.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315913095,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-060.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315782051,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-061.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315845418,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-062.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315794357,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-063.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316036188,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-064.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315521481,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-065.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315769566,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-066.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316224015,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-067.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315522348,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-068.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316093436,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-069.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315975555,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-070.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315617111,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-071.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315911782,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-072.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315879904,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-073.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315468195,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-074.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315486358,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-075.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315366387,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-076.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315058955,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-077.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315624675,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-078.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315317008,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-079.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315487801,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-080.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315480122,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-081.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315411279,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-082.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315618517,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-083.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315713885,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-084.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315391431,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-085.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315898375,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-086.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315769801,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-087.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315115285,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-088.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315527391,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-089.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316002487,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-090.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315622275,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-091.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315527788,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-092.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316049147,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-093.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315544025,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-094.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315129714,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-095.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315569713,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-096.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315559355,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-097.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30316033410,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-098.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315694926,
+          "uncompressed-bytes": 41230000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-099.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30315990851,
+          "uncompressed-bytes": 41230000000
+        }
+      ]
+    },
+    {
+      "name": "laion-100m",
+      "base-url": "https://rally-tracks.elastic.co/laion-1b",
+      "meta": {
+        "description": "First 100,000,000 vectors of LAION 1B"
+      },
+      "documents": [
+        {
+          "source-file": "laion-1b-documents_base64-000.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30334814612,
+          "uncompressed-bytes": 41208888890
+        },
+        {
+          "source-file": "laion-1b-documents_base64-001.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30322476758,
+          "uncompressed-bytes": 41220000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-002.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30322214963,
+          "uncompressed-bytes": 41220000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-003.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30322899834,
+          "uncompressed-bytes": 41220000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-004.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30323174412,
+          "uncompressed-bytes": 41220000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-005.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30322925494,
+          "uncompressed-bytes": 41220000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-006.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30322548541,
+          "uncompressed-bytes": 41220000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-007.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30322329963,
+          "uncompressed-bytes": 41220000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-008.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30322681111,
+          "uncompressed-bytes": 41220000000
+        },
+        {
+          "source-file": "laion-1b-documents_base64-009.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30322478787,
+          "uncompressed-bytes": 41220000000
+        }
+      ]
+    },
+    {
+      "name": "laion-10m",
+      "base-url": "https://rally-tracks.elastic.co/laion-1b",
+      "meta": {
+        "description": "First 10,000,000 vectors of LAION 1B"
+      },
+      "documents": [
+        {
+          "source-file": "laion-1b-documents_base64-000.json.zst",
+          "document-count": 10000000,
+          "compressed-bytes": 30334814612,
+          "uncompressed-bytes": 41208888890
+        }
+      ]
+    },
+    {
+      "name": "laion-1m",
+      "base-url": "https://rally-tracks.elastic.co/laion-1b",
+      "meta": {
+        "description": "First 1,000,000 vectors of LAION 1B"
+      },
+      "documents": [
+        {
+          "source-file": "laion-1b-documents_base64-1m.json.zst",
+          "document-count": 1000000,
+          "compressed-bytes": 3034208835,
+          "uncompressed-bytes": 4119888890
+        }
+      ]
+    }
+  ],
+  "operations": [
+    {{ rally.collect(parts="operations/*.json") }}
+  ],
+  "challenges": [
+    {{ rally.collect(parts="challenges/*.json") }}
+  ]
+}

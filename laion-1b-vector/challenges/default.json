@@ -1,0 +1,95 @@
+{%- set p_dataset = dataset | default("1b") %}
+{%- set p_include_recall = (include_recall | default(true)) %}
+{%- set p_search_ops = (search_ops | default([(10, 30), (10, 50), (10, 100), (10, 200), (10, 500), (100, 300), (100, 1000)])) %}
+{
+  "name": "index-and-search",
+  "description": "Index LAION vectors, wait for merges to finish, then run kNN searches and recall (recall for every dataset)",
+  "default": true,
+  "schedule": [
+    {
+      "tags": ["setup"],
+      "operation": {
+        "operation-type": "delete-index"
+      }
+    },
+    {
+      "name": "create-index",
+      "tags": ["setup"],
+      "operation": "create-index"
+    },
+    {
+      "name": "check-cluster-health",
+      "tags": ["setup"],
+      "operation": "check-cluster-health"
+    },
+    {
+      "name": "index-append",
+      "tags": ["index"],
+      "operation": "index-append",
+      "warmup-time-period": {{ bulk_warmup | default(40) | int }},
+      "clients": {{ bulk_indexing_clients | default(8) | int }}
+    },
+    {
+      "name": "refresh-after-index",
+      "tags": ["index"],
+      "operation": {
+        "operation-type": "refresh",
+        "request-timeout": {{ refresh_timeout | default(3600) | int }},
+        "include-in-reporting": true
+      }
+    },
+    {
+      "name": "wait-until-merges-finish",
+      "tags": ["index"],
+      "operation": {
+        "operation-type": "index-stats",
+        "index": "_all",
+        "condition": {
+          "path": "_all.total.merges.current",
+          "expected-value": 0
+        },
+        "retries": {{ wait_for_merges_retries | default(5760) | int }},
+        "retry-on-error": true,
+        "retry-wait-period": 30,
+        "include-in-reporting": true
+      }
+    }
+    {# serverless-post-ingest-sleep-marker-start #}{%- if post_ingest_sleep|default(false) -%}
+    ,{
+      "name": "post-ingest-sleep",
+      "operation": {
+        "operation-type": "sleep",
+        "duration": {{ post_ingest_sleep_duration|default(30) }}
+      }
+    }
+    {%- endif -%}{# serverless-post-ingest-sleep-marker-end #}
+    {%- for op in p_search_ops %},
+    {
+      "name": "search-knn-{{ op[0] }}-{{ op[1] }}-single-client",
+      "tags": ["search"],
+      "operation": "knn-search-{{ op[0] }}-{{ op[1] }}",
+      "warmup-iterations": {{ warmup_iterations | default(100) | int }},
+      "iterations": {{ iterations | default(1000) | int }},
+      "clients": 1
+    },
+    {
+      "name": "search-knn-{{ op[0] }}-{{ op[1] }}-multi-client",
+      "tags": ["search"],
+      "operation": "knn-search-{{ op[0] }}-{{ op[1] }}",
+      "warmup-iterations": {{ warmup_iterations | default(100) | int }},
+      "iterations": {{ iterations | default(1000) | int }},
+      "clients": {{ search_clients | default(8) | int }}
+    }
+    {%- if p_include_recall and op[0] <= 100 %},
+    {
+      "name": "recall-knn-{{ op[0] }}-{{ op[1] }}",
+      "tags": ["recall"],
+      "operation": "knn-recall-{{ op[0] }}-{{ op[1] }}",
+      "warmup-iterations": 0,
+      "iterations": 1,
+      "clients": 1
+    }
+    {%- endif %}
+    {%- endfor %}
+  ]
+}

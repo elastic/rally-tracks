@@ -473,5 +473,94 @@
         }{% endif %}{% if not loop.last %},{% endif %}
 
 {% endfor %}
+{# FILLNULL runtime probes (elastic/elasticsearch#163220): each paired with its no-FILLNULL baseline, over the dense
+   (mostly non-null) and sparse (mostly null) corpora. The ON * probes are wide (998 columns) so they use fewer warmups. #}
+{% for density in ["dense", "sparse"] %}
+        ,
+        {
+          "operation": "fillnull_one_column_baseline_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "baseline", "one_column", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "fillnull_one_column_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "one_column", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "fillnull_filter_baseline_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "baseline", "filter", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "fillnull_filter_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "filter", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "fillnull_sort_baseline_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "baseline", "sort", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "fillnull_sort_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "sort", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "fillnull_stats_baseline_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "baseline", "stats", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "fillnull_stats_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "stats", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "fillnull_all_baseline_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "baseline", "on_star", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 10,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "fillnull_all_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "on_star", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 10,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "fillnull_all_keep100_baseline_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "baseline", "on_star", "keep100", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 10,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "fillnull_all_keep100_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "on_star", "keep100", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 10,
+          "iterations": {{query_iterations | default(100)}}
+        }
+{% endfor %}
       ]
     }

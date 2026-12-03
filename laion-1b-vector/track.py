@@ -50,8 +50,9 @@ def tie_aware_ground_truth(ground_truth, k: int, epsilon: float = DEFAULT_TIE_EP
         * correct_ids are the ids of the first k ground-truth neighbors plus every further ground-truth
           neighbor tied with the k-th one,
         * effective_k is min(k, len(ground_truth)),
-        * truncated is True if there is a tie at rank k that reaches the last ground-truth entry, so it may
-          continue past the end of the list; the recall of such a query is only a lower bound.
+        * truncated is True if the neighbors tied with the k-th one reach the last ground-truth entry, so the
+          tie may continue past the end of the list; the recall of such a query is only a lower bound. This is
+          always the case if k is the length of the list, because the next neighbor is unknown.
     """
     effective_k = min(k, len(ground_truth))
     if effective_k == 0:
@@ -63,9 +64,7 @@ def tie_aware_ground_truth(ground_truth, k: int, epsilon: float = DEFAULT_TIE_EP
         if distance > threshold:
             break
         correct_ids.add(vid)
-    # number of ground-truth entries tied with the k-th one (including itself)
-    tied = sum(1 for _, distance in ground_truth if abs(distance - kth_distance) <= epsilon)
-    truncated = tied > 1 and ground_truth[-1][1] <= threshold
+    truncated = ground_truth[-1][1] <= threshold
     return correct_ids, effective_k, truncated
 
 
@@ -79,8 +78,9 @@ def compute_query_recall(hits, ground_truth, k: int, epsilon: float = DEFAULT_TI
 
     If the tie at rank k is truncated (it reaches the end of the ground-truth list), some tied vectors are not
     listed. If ``scores_reliable`` is True, i.e. Elasticsearch computed the final scores from the stored vectors,
-    such a query is resolved with anchors: listed hits tied with the k-th neighbor. An unlisted hit whose score
-    equals an anchor's score is counted as tied. This is safe because every vector closer than the k-th
+    such a query is resolved with anchors: listed hits tied with the k-th neighbor. Each anchor's score is shifted
+    by its ground-truth offset from the k-th distance, which gives the score of the k-th distance. An unlisted
+    hit whose score matches it is counted as tied. This is safe because every vector closer than the k-th
     neighbor is listed, so an unlisted hit is either tied or worse.
 
     :param hits: list of (vid, score) pairs returned by Elasticsearch.
@@ -94,27 +94,34 @@ def compute_query_recall(hits, ground_truth, k: int, epsilon: float = DEFAULT_TI
     resolved = False
     if truncated and scores_reliable:
         kth_distance = ground_truth[effective_k - 1][1]
-        tied_ids = {vid for vid, distance in ground_truth if abs(distance - kth_distance) <= epsilon}
+        tied_distances = {vid: distance for vid, distance in ground_truth if abs(distance - kth_distance) <= epsilon}
         listed_ids = {vid for vid, _ in ground_truth}
-        anchor_scores = [score for vid, score in hits if vid in tied_ids]
-        if anchor_scores:
+        # dot_product score = (1 + dot) / 2 = 1 - distance / 2, so a distance difference d is a score difference d / 2
+        kth_scores = [score + (tied_distances[vid] - kth_distance) / 2 for vid, score in hits if vid in tied_distances]
+        if kth_scores:
             resolved = True
-            # dot_product score = (1 + dot) / 2, so a distance difference of epsilon is a score difference of epsilon / 2
             score_tolerance = epsilon / 2
             for vid, score in hits:
-                if vid not in listed_ids and any(abs(score - anchor) <= score_tolerance for anchor in anchor_scores):
+                if vid not in listed_ids and any(abs(score - kth_score) <= score_tolerance for kth_score in kth_scores):
                     matches += 1
     return min(matches, effective_k), effective_k, truncated, resolved
 
 
-def scores_from_stored_vectors(index_options: dict, query_oversample: Optional[float]) -> bool:
+def scores_from_stored_vectors(index_options: dict, query_oversample: Optional[float], element_type: str = "float") -> bool:
     """
-    Returns True if the final kNN scores are computed from the stored vectors (not from quantized ones), so
-    that identical vectors get identical scores regardless of the segment they are in.
+    Returns True if the final kNN scores are computed from float32 stored vectors (not from quantized ones), so
+    that identical vectors get identical scores regardless of the segment they are in, and distinct vectors
+    keep the score differences of the ground truth.
+
+    Reduced-precision stored vectors (e.g. ``bfloat16``, the default in vectordb index modes) are not reliable:
+    distinct vectors can round to the same stored vector and get equal scores.
 
     :param index_options: the ``index_options`` of the vector field mapping.
     :param query_oversample: the query-time ``rescore_vector.oversample`` or None if not sent.
+    :param element_type: the ``element_type`` of the vector field mapping.
     """
+    if element_type != "float":
+        return False
     if index_options.get("type") in UNQUANTIZED_INDEX_TYPES:
         return True
     if query_oversample is not None:
@@ -214,11 +221,14 @@ class KnnRecallRunner:
             mappings = getattr(response, "body", response)
             # all indices share the same mapping, use the first one
             index_mapping = next(iter(mappings.values()))
-            index_options = index_mapping["mappings"]["properties"][VECTOR_FIELD].get("index_options", {})
+            vector_mapping = index_mapping["mappings"]["properties"][VECTOR_FIELD]
+            index_options = vector_mapping.get("index_options", {})
+            # only serialized when it differs from the default, which is float outside vectordb index modes
+            element_type = vector_mapping.get("element_type", "float")
         except Exception:  # noqa: BLE001
             logger.warning("Could not read the vector mapping; truncated ties will not be resolved with scores.", exc_info=True)
             return False
-        return scores_from_stored_vectors(index_options, query_oversample)
+        return scores_from_stored_vectors(index_options, query_oversample, element_type)
 
     async def __call__(self, es, params):
         k = params["k"]

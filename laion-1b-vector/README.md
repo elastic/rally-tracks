@@ -84,7 +84,7 @@ For this reason, recall in this track is **tie-aware**:
   if its ground-truth distance is within `tie-epsilon` (default `1e-6`) of the k-th ground-truth distance.
   Matches are capped at k per query. For a query without ties at rank k, this is exactly plain recall. Other
   vector tracks in this repository report strict recall.
-* `queries_with_truncated_ties`: queries whose tie at rank k runs past the end of the ground-truth list (see below).
+* `queries_with_truncated_ties`: queries whose tie at rank k may run past the end of the ground-truth list (see below).
 * `queries_with_unresolved_truncated_ties`: truncated queries that could not be resolved with scores. Their recall
   is a lower bound. The ids of these queries are written to the Rally log.
 * `scores_reliable`: whether truncated ties were resolved with scores (see below).
@@ -99,28 +99,32 @@ Example: a query has 250 exact duplicates in the dataset. The ground truth lists
 arbitrarily. For k=10, Elasticsearch returns 10 duplicates, all perfect answers, but 4 of them are among the 150
 duplicates that are not listed. Judged by the list alone, the query scores 0.6 instead of 1.0.
 
-A query is truncated when there is a tie at rank k (at least two ground-truth entries share the k-th distance)
-and that tie reaches the last ground-truth entry. In the `1b` ground truth that is 187 of 10,000 queries
-(1.9%) at k=10 and 1,682 (16.8%) at k=100.
+A query is truncated when the ground-truth entries tied with the k-th distance reach the last ground-truth entry.
+In the `1b` ground truth that is 187 of 10,000 queries (1.9%) at k=10. At k=100 every query is truncated: the
+100th neighbor is the last listed one, and the 101st, which may be tied with it, is unknown.
 
 Truncated queries are resolved with Elasticsearch's scores:
 
 1. Anchors are the returned hits that are listed in the ground truth and tied with the k-th neighbor.
-2. A returned hit that is not listed counts as correct if its score equals an anchor's score (within
-   `tie-epsilon / 2`, because a `dot_product` score is `(1 + dot) / 2`).
+2. Each anchor's score is shifted by its ground-truth offset from the k-th distance. This gives the score of
+   the k-th distance (a `dot_product` score is `(1 + dot) / 2 = 1 - distance / 2`).
+3. A returned hit that is not listed counts as correct if its score is within `tie-epsilon / 2` of that score.
 
 This is safe because every vector closer than the k-th neighbor is listed, so an unlisted hit is either tied
 or worse. Hits that are only duplicates of each other, without an anchor, are not credited.
 
-It only works if identical vectors get identical scores, i.e. if the final scores are computed from the stored
-vectors rather than from quantized ones. Quantization can differ per segment. The recall runner reads the
-index mapping once and uses scores if:
+It only works if the final scores are computed from float32 stored vectors rather than from quantized ones, so
+that identical vectors get identical scores and distinct vectors keep the distance differences of the ground truth.
+Quantization can differ per segment, and `bfloat16` (the default in `vectordb_document` mode) can round distinct
+vectors to the same stored vector. The recall runner reads the index mapping once and uses scores if
+`element_type` is `float` and:
 
 * the vector index type is not quantized (`hnsw`, `flat`), or
 * rescoring is on: `oversample_rescore` > 0, or `oversample_rescore` not set and the mapping has a
   `rescore_vector` (`bbq_hnsw` gets `oversample: 3.0` by default).
 
-Otherwise truncated queries stay lower bounds. `recall_scores_reliable` overrides this decision.
+Otherwise truncated queries stay lower bounds; this includes the default `vectordb_document` mapping, because of
+`bfloat16`. `recall_scores_reliable` overrides this decision.
 A truncated query is also unresolved if Elasticsearch returned none of its listed tied neighbors.
 
 Regenerating the ground truth with more neighbors (for example 1,000, or all neighbors tied with the 100th)

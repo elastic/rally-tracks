@@ -178,13 +178,16 @@ class TestTieAwareRecall:
         gt = [[10, 0.0], [11, 0.0], [12, 0.0]]
         assert track_module.compute_query_recall(hits(10), gt, k=1)[2] is True
 
-    def test_k_equal_to_list_length_without_tie_is_not_truncated(self):
+    def test_k_equal_to_list_length_is_truncated(self):
+        # the neighbor after the last listed one is unknown and may be tied with it
         gt = [[1, 0.1], [2, 0.2], [3, 0.3]]
-        assert track_module.compute_query_recall(hits(1, 2, 3), gt, k=3) == (3, 3, False, False)
-
-    def test_k_equal_to_list_length_with_tie_is_truncated(self):
+        assert track_module.compute_query_recall(hits(1, 2, 3), gt, k=3) == (3, 3, True, False)
         gt = [[1, 0.1], [2, 0.3], [3, 0.3]]
         assert track_module.compute_query_recall(hits(1, 2, 3), gt, k=3)[2] is True
+
+    def test_k_below_list_length_without_tie_at_end_is_not_truncated(self):
+        gt = [[1, 0.1], [2, 0.2], [3, 0.3]]
+        assert track_module.compute_query_recall(hits(1, 2), gt, k=2) == (2, 2, False, False)
 
     def test_epsilon(self):
         gt = [[1, 0.1], [2, 0.1000004], [3, 0.2]]
@@ -214,6 +217,19 @@ class TestTruncatedTieResolution:
         result = track_module.compute_query_recall(hits(10, 98, score=1.0), self.GT, k=2, scores_reliable=False)
         assert result == (1, 2, True, False)
 
+    def test_unlisted_hit_tied_with_last_neighbor_at_k_equal_to_list_length(self):
+        gt = [[1, 0.1], [2, 0.2], [3, 0.3]]
+        h = [(1, 0.95), (99, 0.85), (3, 0.85)]
+        assert track_module.compute_query_recall(h, gt, k=3, scores_reliable=True) == (3, 3, True, True)
+
+    def test_score_tolerance_is_relative_to_kth_distance(self):
+        # anchor 11 is tied with the k-th distance 0.1 within epsilon; unlisted hits are compared with the
+        # score of distance 0.1, not with the anchor's score
+        gt = [[1, 0.0], [10, 0.1], [11, 0.1000009]]
+        anchor = (11, 1 - 0.1000009 / 2)
+        assert track_module.compute_query_recall([anchor, (99, 1 - 0.1000018 / 2)], gt, k=2, scores_reliable=True) == (1, 2, True, True)
+        assert track_module.compute_query_recall([anchor, (99, 1 - 0.1000008 / 2)], gt, k=2, scores_reliable=True) == (2, 2, True, True)
+
     def test_non_truncated_query_ignores_scores(self):
         gt = [[10, 0.0], [11, 0.0], [20, 0.1]]
         result = track_module.compute_query_recall(hits(10, 98, score=1.0), gt, k=2, scores_reliable=True)
@@ -234,20 +250,30 @@ class TestScoresFromStoredVectors:
         assert track_module.scores_from_stored_vectors({"type": "int8_hnsw"}, None) is False
         assert track_module.scores_from_stored_vectors({"type": "int8_hnsw"}, 2.0) is True
 
+    def test_reduced_precision_element_type(self):
+        options = {"type": "bbq_hnsw", "rescore_vector": {"oversample": 3.0}}
+        assert track_module.scores_from_stored_vectors(options, None, "bfloat16") is False
+        assert track_module.scores_from_stored_vectors({"type": "hnsw"}, None, "bfloat16") is False
+        assert track_module.scores_from_stored_vectors({"type": "hnsw"}, None, "float") is True
+
 
 class FakeIndices:
-    def __init__(self, index_options):
+    def __init__(self, index_options, element_type=None):
         self._index_options = index_options
+        self._element_type = element_type
 
     async def get_mapping(self, index):
-        return {index: {"mappings": {"properties": {"emb": {"index_options": self._index_options}}}}}
+        emb = {"index_options": self._index_options}
+        if self._element_type is not None:
+            emb["element_type"] = self._element_type
+        return {index: {"mappings": {"properties": {"emb": emb}}}}
 
 
 class FakeEs:
     """Returns the ground-truth top-k for every query, replacing listed tied neighbors with unlisted duplicates."""
 
-    def __init__(self, ground_truth_by_vector, index_options, replace_listed_ties=False):
-        self.indices = FakeIndices(index_options)
+    def __init__(self, ground_truth_by_vector, index_options, replace_listed_ties=False, element_type=None):
+        self.indices = FakeIndices(index_options, element_type)
         self._gt = ground_truth_by_vector
         self._replace = replace_listed_ties
 
@@ -304,6 +330,14 @@ class TestKnnRecallRunner:
 
     async def test_unlisted_ties_are_lower_bound_without_rescore(self):
         result = await self._run(index_options={"type": "int8_hnsw"}, replace_listed_ties=True)
+        assert result["scores_reliable"] is False
+        assert result["avg_recall"] < 1.0
+        assert result["queries_with_unresolved_truncated_ties"] == result["queries_with_truncated_ties"] > 0
+
+    async def test_unlisted_ties_are_lower_bound_with_bfloat16(self):
+        result = await self._run(
+            index_options={"type": "bbq_hnsw", "rescore_vector": {"oversample": 3.0}}, element_type="bfloat16", replace_listed_ties=True
+        )
         assert result["scores_reliable"] is False
         assert result["avg_recall"] < 1.0
         assert result["queries_with_unresolved_truncated_ties"] == result["queries_with_truncated_ties"] > 0

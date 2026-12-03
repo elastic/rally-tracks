@@ -1,8 +1,6 @@
 {#
-  FILLNULL runtime probes (elastic/elasticsearch#163220). FILLNULL is rewritten to EVAL + COALESCE, so a filled column
-  becomes a COALESCE reference rather than a field: filters, TopN and grouping can no longer be pushed to Lucene, and
-  each filled column copies the page's block array. Every probe is paired with the identical query without FILLNULL so
-  the cost of the command can be read as a ratio.
+  FILLNULL runtime probes (elastic/elasticsearch#163220). Every probe is paired with the identical query without FILLNULL
+  so the cost of the command can be read as a ratio.
 
   These run over the already-indexed unmapped_bench_full_mapped_{dense,sparse} indices (998 keyword fields each): dense is
   mostly non-null (fill is a no-op but still pays the rewrite cost) and sparse is mostly null (fill is active), which

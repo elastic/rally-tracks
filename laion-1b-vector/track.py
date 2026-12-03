@@ -41,14 +41,15 @@ def build_knn_query(query_vector, k: int, num_candidates: int, oversample_rescor
 
 def tie_aware_ground_truth(ground_truth, k: int, epsilon: float = DEFAULT_TIE_EPSILON):
     """
-    Computes the set of ids that count as correct answers for a top-k query.
+    Splits the ground truth of a top-k query into the neighbors that every valid top-k contains and the
+    neighbors tied with the k-th one, of which a valid top-k contains any ``effective_k - len(closer_ids)``.
 
     :param ground_truth: list of [vid, distance] pairs sorted by ascending distance.
     :param k: number of requested neighbors.
     :param epsilon: distances within epsilon of the k-th distance are considered ties.
-    :return: tuple (correct_ids, effective_k, truncated) where
-        * correct_ids are the ids of the first k ground-truth neighbors plus every further ground-truth
-          neighbor tied with the k-th one,
+    :return: tuple (closer_ids, tied_distances, effective_k, truncated) where
+        * closer_ids are the ids of the ground-truth neighbors closer than the k-th one by more than epsilon,
+        * tied_distances maps the ids of the ground-truth neighbors tied with the k-th one to their distance,
         * effective_k is min(k, len(ground_truth)),
         * truncated is True if the neighbors tied with the k-th one reach the last ground-truth entry, so the
           tie may continue past the end of the list; the recall of such a query is only a lower bound. This is
@@ -56,25 +57,22 @@ def tie_aware_ground_truth(ground_truth, k: int, epsilon: float = DEFAULT_TIE_EP
     """
     effective_k = min(k, len(ground_truth))
     if effective_k == 0:
-        return set(), 0, False
+        return set(), {}, 0, False
     kth_distance = ground_truth[effective_k - 1][1]
-    threshold = kth_distance + epsilon
-    correct_ids = {vid for vid, _ in ground_truth[:effective_k]}
-    for vid, distance in ground_truth[effective_k:]:
-        if distance > threshold:
-            break
-        correct_ids.add(vid)
-    truncated = ground_truth[-1][1] <= threshold
-    return correct_ids, effective_k, truncated
+    tied_distances = {vid: distance for vid, distance in ground_truth if abs(distance - kth_distance) <= epsilon}
+    closer_ids = {vid for vid, _ in ground_truth[:effective_k] if vid not in tied_distances}
+    truncated = ground_truth[-1][1] <= kth_distance + epsilon
+    return closer_ids, tied_distances, effective_k, truncated
 
 
 def compute_query_recall(hits, ground_truth, k: int, epsilon: float = DEFAULT_TIE_EPSILON, scores_reliable: bool = False):
     """
     Computes the tie-aware recall of a single query.
 
-    A hit is correct if it is one of the first k ground-truth neighbors, or if it is tied with the k-th
-    ground-truth neighbor (e.g. one of several exact duplicates). Matches are capped at k so that a query can
-    never score above 1.0. Without ties this equals plain recall.
+    The result is the best overlap with any valid top-k: every hit closer than the k-th ground-truth neighbor
+    counts, and hits tied with the k-th neighbor (e.g. one of several exact duplicates) count up to the number of
+    slots left after the closer neighbors. A result that misses a closer neighbor therefore cannot get full
+    credit by returning an extra tied one. Without ties this equals plain recall.
 
     If the tie at rank k is truncated (it reaches the end of the ground-truth list), some tied vectors are not
     listed. If ``scores_reliable`` is True, i.e. Elasticsearch computed the final scores from the stored vectors,
@@ -88,23 +86,26 @@ def compute_query_recall(hits, ground_truth, k: int, epsilon: float = DEFAULT_TI
     :return: tuple (matches, effective_k, truncated, resolved) where resolved is True if a truncated query
         could be resolved with anchors. The recall of a truncated query that is not resolved is a lower bound.
     """
-    correct_ids, effective_k, truncated = tie_aware_ground_truth(ground_truth, k, epsilon)
+    closer_ids, tied_distances, effective_k, truncated = tie_aware_ground_truth(ground_truth, k, epsilon)
     hits = hits[:k]
-    matches = sum(1 for vid, _ in hits if vid in correct_ids)
+    closer_hits = sum(1 for vid, _ in hits if vid in closer_ids)
+    tied_hits = sum(1 for vid, _ in hits if vid in tied_distances)
     resolved = False
     if truncated and scores_reliable:
         kth_distance = ground_truth[effective_k - 1][1]
-        tied_distances = {vid: distance for vid, distance in ground_truth if abs(distance - kth_distance) <= epsilon}
         listed_ids = {vid for vid, _ in ground_truth}
         # dot_product score = (1 + dot) / 2 = 1 - distance / 2, so a distance difference d is a score difference d / 2
         kth_scores = [score + (tied_distances[vid] - kth_distance) / 2 for vid, score in hits if vid in tied_distances]
         if kth_scores:
             resolved = True
             score_tolerance = epsilon / 2
-            for vid, score in hits:
-                if vid not in listed_ids and any(abs(score - kth_score) <= score_tolerance for kth_score in kth_scores):
-                    matches += 1
-    return min(matches, effective_k), effective_k, truncated, resolved
+            tied_hits += sum(
+                1
+                for vid, score in hits
+                if vid not in listed_ids and any(abs(score - kth_score) <= score_tolerance for kth_score in kth_scores)
+            )
+    matches = closer_hits + min(tied_hits, effective_k - len(closer_ids))
+    return matches, effective_k, truncated, resolved
 
 
 def scores_from_stored_vectors(index_options: dict, query_oversample: Optional[float], element_type: str = "float") -> bool:
@@ -164,9 +165,10 @@ class KnnParamSource:
         result = {
             "index": self._index_name,
             "cache": self._params.get("cache", False),
-            "size": k,
             "body": {
                 "knn": build_knn_query(query_vec, k, num_candidates, oversample_rescore),
+                # Rally's search runner ignores a top-level size; without it Elasticsearch returns 10 hits
+                "size": k,
                 "_source": False,
             },
         }

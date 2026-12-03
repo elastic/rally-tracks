@@ -1,5 +1,12 @@
 {%- set p_dataset = dataset | default("1b") %}
-{%- set p_include_recall = (include_recall | default(true)) %}
+{%- set p_corpora = corpora | default(["laion-" ~ p_dataset]) %}
+{%- if p_corpora is string %}{% set p_corpora = [p_corpora] %}{% endif %}
+{#- must match the ground truth selection in operations/default.json #}
+{%- set p_has_ground_truth = recall_ground_truth_file is defined or (
+      p_corpora | length == 1
+      and p_corpora[0] in ["laion-1b", "laion-100m", "laion-10m", "laion-1m"]
+      and (ingest_percentage | default(100) | float) >= 100) %}
+{%- set p_include_recall = (include_recall | default(true)) and p_has_ground_truth %}
 {%- set p_search_ops = (search_ops | default([(10, 30), (10, 50), (10, 100), (10, 200), (10, 500), (100, 300), (100, 1000)])) %}
 {
   "name": "index-and-search",

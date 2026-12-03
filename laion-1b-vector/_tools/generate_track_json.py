@@ -103,10 +103,19 @@ def main():
         corpus("laion-1m", "First 1,000,000 vectors of LAION 1B", [entry_1m]),
     ]
 
-    corpora_json = json.dumps(corpora, indent=2)
-    corpora_json = "\n".join("  " + line for line in corpora_json.splitlines()).lstrip()
+    # Only the selected corpora are rendered: offline download tools prepare every corpus the track declares, and
+    # corpora that share files would otherwise be cached under the first corpus that declares them.
+    corpus_blocks = []
+    for c in corpora:
+        corpus_json = "\n".join("    " + line for line in json.dumps(c, indent=2).splitlines())
+        corpus_blocks.append(f'    {{%- if "{c["name"]}" in p_corpora %}}{{{{ corpus_comma() }}}}\n{corpus_json}\n    {{%- endif %}}')
+    corpora_json = "[\n" + "\n".join(corpus_blocks) + "\n  ]"
 
     track = f"""{{% import "rally.helpers" as rally with context %}}
+{{%- set p_dataset = dataset | default("1b") %}}
+{{%- set p_corpora = corpora | default(["laion-" ~ p_dataset]) %}}
+{{%- if p_corpora is string %}}{{% set p_corpora = [p_corpora] %}}{{% endif %}}
+{{%- set corpus_comma = joiner(",") %}}
 {{
   "version": 2,
   "description": "Benchmark for vector search with 1B LAION CLIP embeddings (768-dim, L2-normalized)",

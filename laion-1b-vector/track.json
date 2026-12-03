@@ -1,4 +1,8 @@
 {% import "rally.helpers" as rally with context %}
+{%- set p_dataset = dataset | default("1b") %}
+{%- set p_corpora = corpora | default(["laion-" ~ p_dataset]) %}
+{%- if p_corpora is string %}{% set p_corpora = [p_corpora] %}{% endif %}
+{%- set corpus_comma = joiner(",") %}
 {
   "version": 2,
   "description": "Benchmark for vector search with 1B LAION CLIP embeddings (768-dim, L2-normalized)",
@@ -9,6 +13,7 @@
     }
   ],
   "corpora": [
+    {%- if "laion-1b" in p_corpora %}{{ corpus_comma() }}
     {
       "name": "laion-1b",
       "base-url": "https://rally-tracks.elastic.co/laion-1b",
@@ -617,7 +622,9 @@
           "uncompressed-bytes": 41230000000
         }
       ]
-    },
+    }
+    {%- endif %}
+    {%- if "laion-100m" in p_corpora %}{{ corpus_comma() }}
     {
       "name": "laion-100m",
       "base-url": "https://rally-tracks.elastic.co/laion-1b",
@@ -686,7 +693,9 @@
           "uncompressed-bytes": 41220000000
         }
       ]
-    },
+    }
+    {%- endif %}
+    {%- if "laion-10m" in p_corpora %}{{ corpus_comma() }}
     {
       "name": "laion-10m",
       "base-url": "https://rally-tracks.elastic.co/laion-1b",
@@ -701,7 +710,9 @@
           "uncompressed-bytes": 41208888890
         }
       ]
-    },
+    }
+    {%- endif %}
+    {%- if "laion-1m" in p_corpora %}{{ corpus_comma() }}
     {
       "name": "laion-1m",
       "base-url": "https://rally-tracks.elastic.co/laion-1b",
@@ -717,6 +728,7 @@
         }
       ]
     }
+    {%- endif %}
   ],
   "operations": [
     {{ rally.collect(parts="operations/*.json") }}

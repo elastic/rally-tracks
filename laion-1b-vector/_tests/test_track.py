@@ -46,6 +46,14 @@ def render_index(**params):
     return json.loads(_render(".", "index.json", **params))
 
 
+def render_track_corpora(**params):
+    # operations and challenges are rendered by Rally's rally.collect; stub it to test the corpora alone
+    loader = jinja2.ChoiceLoader(
+        [jinja2.FileSystemLoader(str(TRACK_DIR)), jinja2.DictLoader({"rally.helpers": "{% macro collect(parts) %}{% endmacro %}"})]
+    )
+    return json.loads(jinja2.Environment(loader=loader).get_template("track.json").render(**params))["corpora"]
+
+
 class TestRenderedIndex:
     def test_defaults(self):
         index = render_index()
@@ -105,9 +113,21 @@ class TestRenderedOperations:
         assert "knn-recall-10-30" in names
         assert "knn-recall-200-400" not in names
 
-    def test_unknown_dataset_has_no_ground_truth(self):
-        recall = next(o for o in render_operations(dataset="bogus") if o["name"] == "knn-recall-10-30")
-        assert not (TRACK_DIR / recall["ground-truth-file"]).is_file()
+    def test_unknown_dataset_has_no_recall(self):
+        assert not any(o["name"].startswith("knn-recall") for o in render_operations(dataset="bogus"))
+
+    def test_ground_truth_follows_corpus_override(self):
+        for corpora in (["laion-1m"], "laion-1m"):
+            ops = render_operations(corpora=corpora)
+            assert next(o for o in ops if o["name"] == "index-append")["corpora"] == ["laion-1m"]
+            recall = next(o for o in ops if o["name"] == "knn-recall-10-30")
+            assert recall["ground-truth-file"] == track_module.GROUND_TRUTH_FILES["1m"]
+
+    def test_no_recall_without_matching_ground_truth(self):
+        for params in ({"dataset": "1m", "ingest_percentage": 10}, {"corpora": ["laion-1m", "laion-10m"]}, {"corpora": ["custom"]}):
+            assert not any(o["name"].startswith("knn-recall") for o in render_operations(**params)), params
+        ops = render_operations(dataset="1m", ingest_percentage=10, recall_ground_truth_file="custom.json.bz2")
+        assert next(o for o in ops if o["name"] == "knn-recall-10-30")["ground-truth-file"] == "custom.json.bz2"
 
     def test_ground_truth_file_follows_dataset(self):
         for dataset, expected in track_module.GROUND_TRUTH_FILES.items():
@@ -122,14 +142,19 @@ class TestRenderedOperations:
 
 class TestTrackJson:
     def test_1m_corpus_uses_its_own_file(self):
-        source = (TRACK_DIR / "track.json").read_text()
-        corpora_start = source.index('"corpora":')
-        corpora_end = source.index('"operations":')
-        corpora = json.loads(source[corpora_start + len('"corpora":') : corpora_end].strip().rstrip(","))
-        laion_1m = next(c for c in corpora if c["name"] == "laion-1m")
+        (laion_1m,) = render_track_corpora(dataset="1m")
+        assert laion_1m["name"] == "laion-1m"
         assert [d["source-file"] for d in laion_1m["documents"]] == ["laion-1b-documents_base64-1m.json.zst"]
         assert laion_1m["documents"][0]["document-count"] == 1_000_000
         assert laion_1m["documents"][0]["uncompressed-bytes"] == 4_119_888_890
+
+    def test_only_selected_corpus_is_rendered(self):
+        assert [c["name"] for c in render_track_corpora()] == ["laion-1b"]
+        for dataset, num_files in (("100m", 10), ("10m", 1), ("1m", 1)):
+            (corpus,) = render_track_corpora(dataset=dataset)
+            assert corpus["name"] == f"laion-{dataset}" and len(corpus["documents"]) == num_files
+        assert [c["name"] for c in render_track_corpora(corpora="laion-1m")] == ["laion-1m"]
+        assert [c["name"] for c in render_track_corpora(corpora=["laion-10m", "laion-1m"])] == ["laion-10m", "laion-1m"]
 
 
 class TestRenderedChallenge:
@@ -150,6 +175,14 @@ class TestRenderedChallenge:
         assert "search-knn-200-400-single-client" in names
         assert "recall-knn-200-400" not in names
 
+    def test_no_recall_without_matching_ground_truth(self):
+        for params in ({"dataset": "1m", "ingest_percentage": 10}, {"corpora": ["laion-1m", "laion-10m"]}, {"dataset": "bogus"}):
+            names = [step.get("name") for step in render_challenge(**params)["schedule"]]
+            assert "search-knn-10-30-single-client" in names
+            assert not any((n or "").startswith("recall-") for n in names), params
+        names = [step.get("name") for step in render_challenge(corpora=["laion-1m"])["schedule"]]
+        assert "recall-knn-10-30" in names
+
     def test_recall_can_be_disabled(self):
         names = [step.get("name") for step in render_challenge(dataset="1m", include_recall=False)["schedule"]]
         assert not any((n or "").startswith("recall-") for n in names)
@@ -168,6 +201,16 @@ class TestTieAwareRecall:
         # five exact duplicates at distance 0, k=2: any two of them are a perfect answer
         gt = [[10, 0.0], [11, 0.0], [12, 0.0], [13, 0.0], [14, 0.0], [20, 0.1]]
         assert track_module.compute_query_recall(hits(13, 14), gt, k=2) == (2, 2, False, False)
+
+    def test_tied_hits_cannot_replace_a_missed_closer_neighbor(self):
+        # like query 8 of the 1B ground truth: four neighbors closer than a tie that starts at rank 5
+        gt = [[1, 0.01], [2, 0.02], [3, 0.03], [4, 0.04]] + [[vid, 0.05] for vid in range(5, 15)] + [[15, 0.06]]
+        assert track_module.compute_query_recall(hits(*range(2, 12)), gt, k=10) == (9, 10, False, False)
+        assert track_module.compute_query_recall(hits(1, 2, 3, 4, *range(9, 15)), gt, k=10) == (10, 10, False, False)
+
+    def test_score_resolved_ties_are_capped_at_remaining_slots(self):
+        gt = [[1, 0.01], [10, 0.05], [11, 0.05]]
+        assert track_module.compute_query_recall(hits(10, 98, score=0.975), gt, k=2, scores_reliable=True) == (1, 2, True, True)
 
     def test_matches_are_capped_at_k(self):
         gt = [[10, 0.0], [11, 0.0], [12, 0.0], [20, 0.1]]
@@ -218,15 +261,15 @@ class TestTruncatedTieResolution:
         assert result == (1, 2, True, False)
 
     def test_unlisted_hit_tied_with_last_neighbor_at_k_equal_to_list_length(self):
-        gt = [[1, 0.1], [2, 0.2], [3, 0.3]]
-        h = [(1, 0.95), (99, 0.85), (3, 0.85)]
+        gt = [[1, 0.1], [2, 0.3], [3, 0.3]]
+        h = [(1, 0.95), (2, 0.85), (99, 0.85)]
         assert track_module.compute_query_recall(h, gt, k=3, scores_reliable=True) == (3, 3, True, True)
 
     def test_score_tolerance_is_relative_to_kth_distance(self):
-        # anchor 11 is tied with the k-th distance 0.1 within epsilon; unlisted hits are compared with the
+        # anchor 12 is tied with the k-th distance 0.1 within epsilon; unlisted hits are compared with the
         # score of distance 0.1, not with the anchor's score
-        gt = [[1, 0.0], [10, 0.1], [11, 0.1000009]]
-        anchor = (11, 1 - 0.1000009 / 2)
+        gt = [[10, 0.1], [11, 0.1], [12, 0.1000009]]
+        anchor = (12, 1 - 0.1000009 / 2)
         assert track_module.compute_query_recall([anchor, (99, 1 - 0.1000018 / 2)], gt, k=2, scores_reliable=True) == (1, 2, True, True)
         assert track_module.compute_query_recall([anchor, (99, 1 - 0.1000008 / 2)], gt, k=2, scores_reliable=True) == (2, 2, True, True)
 
@@ -345,6 +388,15 @@ class TestKnnRecallRunner:
 
 class _FakeTrack:
     indices = []
+
+
+class TestKnnParamSource:
+    def test_size_is_in_body(self):
+        # Rally's search runner only sends the body (and results-per-page), not a top-level size
+        params = track_module.KnnParamSource(_FakeTrack(), {"k": 100, "num-candidates": 300}).params()
+        assert params["body"]["size"] == 100
+        assert params["body"]["knn"]["k"] == 100
+        assert "size" not in params
 
 
 class TestKnnRecallParamSource:

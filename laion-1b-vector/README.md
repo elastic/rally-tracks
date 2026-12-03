@@ -50,7 +50,10 @@ Four dataset sizes are available through the `dataset` parameter:
   indexed (float32 candidate selection, float64 rescoring of the candidates). Ties are ordered by vid. The `1b` file
   keeps the order of the source ground truth, so its ties are not necessarily ordered by vid.
 
-Recall tasks are included by default for every dataset (`1b`, `100m`, `10m` and `1m`).
+Recall tasks are included by default for every dataset (`1b`, `100m`, `10m` and `1m`). The ground truth follows
+the indexed corpus, so `corpora: ["laion-1m"]` uses the `1m` file. If the indexed documents do not match a ground
+truth file (several corpora, an unknown corpus, or `ingest_percentage` below 100), recall is skipped unless
+`recall_ground_truth_file` is set.
 
 #### Duplicates and tie-aware recall
 
@@ -80,10 +83,12 @@ That understates recall and makes it noisy from run to run.
 
 For this reason, recall in this track is **tie-aware**:
 
-* `avg_recall` / `min_recall`: a returned hit is correct if it is one of the first k ground-truth neighbors, or
-  if its ground-truth distance is within `tie-epsilon` (default `1e-6`) of the k-th ground-truth distance.
-  Matches are capped at k per query. For a query without ties at rank k, this is exactly plain recall. Other
-  vector tracks in this repository report strict recall.
+* `avg_recall` / `min_recall`: the best overlap of the returned hits with any valid top k. Ground-truth
+  neighbors tied with the k-th one (within `tie-epsilon`, default `1e-6`) are interchangeable, so a query scores
+  the returned neighbors that are closer than the tie plus the returned tied neighbors, at most as many as the
+  slots left after the closer neighbors. Returning an extra tied neighbor therefore does not make up for a missed
+  closer one. For a query without ties at rank k, this is exactly plain recall. Other vector tracks in this
+  repository report strict recall.
 * `queries_with_truncated_ties`: queries whose tie at rank k may run past the end of the ground-truth list (see below).
 * `queries_with_unresolved_truncated_ties`: truncated queries that could not be resolved with scores. Their recall
   is a lower bound. The ids of these queries are written to the Rally log.
@@ -146,7 +151,8 @@ send `rescore_vector` unless `oversample_rescore` is set. Set it to `0` to disab
 This track accepts the following parameters with `--track-params`:
 
 * `dataset` (default: `1b`): one of `1b`, `100m`, `10m`, `1m`.
-* `corpora` (default: `["laion-<dataset>"]`): overrides the corpus chosen by `dataset`.
+* `corpora` (default: `["laion-<dataset>"]`): overrides the corpus chosen by `dataset`. Only these corpora are
+  declared in the rendered track, so offline download tools fetch only their files.
 * `index_mode` (default: `vectordb_document`): the index mode. Use `standard` for a regular index.
 * `number_of_shards` (default: 20 for `1b`, 2 for `100m`, 1 for `10m` and `1m`, roughly one shard per 50M vectors).
 * `number_of_replicas` (default: 0).
@@ -168,9 +174,10 @@ This track accepts the following parameters with `--track-params`:
 * `oversample_rescore` (default: not set): query-time `rescore_vector.oversample`.
 * `warmup_iterations` (default: 100), `iterations` (default: 1000): per client, for each search task. The 10,000
   queries are shuffled, so 1,000 iterations use a random 1,000 of them. `search_clients` (default: 8).
-* `include_recall` (default: true): adds recall tasks for every `(k, num_candidates)` with k <= 100.
-* `recall_ground_truth_file` (default: the file for `dataset`, see above): the ground truth file in the track
-  directory that the recall operations read.
+* `include_recall` (default: true): adds recall tasks for every `(k, num_candidates)` with k <= 100, if a
+  ground truth file matches the indexed documents (see above).
+* `recall_ground_truth_file` (default: the file for the indexed corpus, see above): the ground truth file in the
+  track directory that the recall operations read. Setting it also enables recall when no default file matches.
 * `recall_num_queries` (default: all 10,000): limits the number of recall queries.
 * `recall_scores_reliable` (default: decided from the mapping and `oversample_rescore`): whether truncated ties
   are resolved with scores.

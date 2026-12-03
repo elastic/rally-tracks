@@ -46,7 +46,7 @@ Four dataset sizes are available through the `dataset` parameter:
   | `10m`     | `queries-recall-10m.json.bz2` | vids 0–9,999,999    |
   | `1m`      | `queries-recall-1m.json.bz2`  | vids 0–999,999      |
 
-  The `100m`, `10m` and `1m` ground truth was computed by exact brute force on a GPU over the normalized vectors exactly as
+  The `100m`, `10m` and `1m` ground truth was computed by exact brute force over the normalized vectors exactly as
   indexed (float32 candidate selection, float64 rescoring of the candidates). Ties are ordered by vid. The `1b` file
   keeps the order of the source ground truth, so its ties are not necessarily ordered by vid.
 

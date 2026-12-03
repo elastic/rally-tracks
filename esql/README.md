@@ -102,7 +102,7 @@ These probes ([elastic/elasticsearch#163220](https://github.com/elastic/elastics
 Every probe is paired with the identical query without `FILLNULL`, so the cost is the ratio of the two:
 
 * `fillnull_one_column_<density>` vs `fillnull_one_column_baseline_<density>` — the cost of filling one column
-* `fillnull_filter_<density>` vs `fillnull_filter_baseline_<density>` — `WHERE` on a filled column (no Lucene pushdown)
+* `fillnull_filter_<density>` vs `fillnull_filter_baseline_<density>` — `WHERE field_0 < "8000"` on a filled column (no Lucene pushdown); the predicate excludes the fill sentinel so both queries return the same rows
 * `fillnull_sort_<density>` vs `fillnull_sort_baseline_<density>` — `SORT <filled> | LIMIT` (no Lucene TopN)
 * `fillnull_stats_<density>` vs `fillnull_stats_baseline_<density>` — `STATS ... BY <filled keyword>` (no ordinals)
 * `fillnull_all_<density>` vs `fillnull_all_baseline_<density>` — `FILLNULL DEFAULT ON *` over the wide index (998 columns)

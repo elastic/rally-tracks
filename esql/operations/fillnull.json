@@ -27,16 +27,19 @@
       "operation-type": "esql",
       "query": "FROM unmapped_bench_full_mapped_{{ density }} | FILLNULL \"x\" ON field_0 | KEEP field_0 | LIMIT 1000"
     },
-    {# Filter on a filled column: the filled column is a COALESCE reference, so the filter is no longer pushed to Lucene. #}
+    {# Filter on a filled column: the filled column is a COALESCE reference, so the filter is no longer pushed to Lucene.
+       The corpus only holds 4-char hex values, so "< 8000" matches the same rows with and without FILLNULL ("x" sorts after
+       every hex digit, so the fill sentinel never matches). Filtering on the sentinel itself would match nothing in the
+       baseline but about 99% of the sparse rows after the fill, and LIMIT would then stop the scan early. #}
     {
       "name": "fillnull_filter_baseline_{{ density }}",
       "operation-type": "esql",
-      "query": "FROM unmapped_bench_full_mapped_{{ density }} | WHERE field_0 == \"x\" | KEEP field_0 | LIMIT 1000"
+      "query": "FROM unmapped_bench_full_mapped_{{ density }} | WHERE field_0 < \"8000\" | KEEP field_0 | LIMIT 1000"
     },
     {
       "name": "fillnull_filter_{{ density }}",
       "operation-type": "esql",
-      "query": "FROM unmapped_bench_full_mapped_{{ density }} | FILLNULL \"x\" ON field_0 | WHERE field_0 == \"x\" | KEEP field_0 | LIMIT 1000"
+      "query": "FROM unmapped_bench_full_mapped_{{ density }} | FILLNULL \"x\" ON field_0 | WHERE field_0 < \"8000\" | KEEP field_0 | LIMIT 1000"
     },
     {# SORT on a filled column | LIMIT: the TopN is no longer pushed to Lucene either. #}
     {

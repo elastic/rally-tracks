@@ -24,7 +24,9 @@ QUERIES_RECALL_10M_FILENAME: str = "queries-recall-10m.json.bz2"
 
 def extract_vector_operations_count(knn_result):
     vector_operations_count = 0
-    profile = knn_result["profile"]
+    profile = knn_result.get("profile")
+    if profile is None:
+        return vector_operations_count
     for shard in profile["shards"]:
         assert len(shard["dfs"]["knn"]) == 1
         knn_search = shard["dfs"]["knn"][0]
@@ -181,6 +183,7 @@ class KnnRecallParamSource:
             "visit_percentage": self._params.get("visit-percentage", -1),
             "oversample_rescore": self._params.get("oversample-rescore", -1),
             "recall_doc_set": self._params.get("recall-doc-set", -1),
+            "profile": self._params.get("profile", False),
         }
 
 
@@ -192,6 +195,7 @@ class KnnRecallRunner:
         index = params["index"]
         request_cache = params["cache"]
         recall_doc_set = params["recall_doc_set"]
+        profile = params.get("profile", False)
 
         cwd = os.path.dirname(__file__)
         qrels = read_qrels(os.path.join(cwd, "qrels.tsv"))
@@ -223,8 +227,9 @@ class KnnRecallRunner:
                     "knn": knn_query,
                     "_source": False,
                     "fields": ["docid"],
-                    "profile": True,
                 }
+                if profile:
+                    body["profile"] = True
                 knn_result = await es.search(index=index, request_cache=request_cache, size=top_k, body=body)
                 knn_hits = []
                 for hit in knn_result["hits"]["hits"]:

@@ -29,6 +29,7 @@ class TestTrackRepository:
         "elser-ingest-speedtest",
         "msmarco-v2-vector",
         "msmarco-jina-10m-vector",
+        "laion-1b-vector",
         "openai_vector",
         "random_vector",
         "has_privileges",

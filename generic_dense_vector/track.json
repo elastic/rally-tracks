@@ -1,0 +1,84 @@
+{% import "rally.helpers" as rally with context %}
+{% import "datasets.jinja" as datasets %}
+{% set p_dataset_name = dataset_name | default(datasets.default_name) %}
+{% set p_defaults = datasets.builtin.get(p_dataset_name, {}) %}
+{% set p_corpus_name = corpora | default(p_defaults.corpus_name | default(p_dataset_name | replace("_", "-"))) %}
+{% set p_corpus_files = corpus_files | default(p_defaults.corpus_files) %}
+{% set p_vector_dims = vector_dims | default(p_defaults.vector_dims) %}
+{% set p_queries_provided = queries_file is defined or p_defaults.queries_file is defined %}
+{% set p_queries_file = queries_file | default(p_defaults.queries_file | default("generated_queries_" ~ p_dataset_name ~ ".json.zst")) %}
+{% set p_base_url = base_url | default("https://rally-tracks.elastic.co/" ~ p_dataset_name) %}
+{% set p_index_name = index_name | default(p_dataset_name | replace("_", "-")) %}
+{% set p_vector_index_type = vector_index_type | default("bbq_disk") %}
+{% set p_vector_similarity = vector_similarity | default("cosine") %}
+{% if p_corpus_files is not defined or p_vector_dims is not defined %}
+{{ ("" | attr("corpus_files and vector_dims are required when dataset_name is not the built-in dataset")).unreachable }}
+{% endif %}
+{% set p_search_family = "flat" if (p_vector_index_type == "flat" or p_vector_index_type.endswith("_flat")) else "default" %}
+{% set p_builtin_search_ops = {
+  "default": [
+    {"k": 100, "num_candidates": 128},
+    {"k": 100, "num_candidates": 256},
+    {"k": 100, "num_candidates": 512},
+    {"k": 10, "num_candidates": 64},
+    {"k": 10, "num_candidates": 128},
+    {"k": 10, "num_candidates": 256},
+    {"k": 10, "num_candidates": 512}
+  ],
+  "flat": [
+    {"k": 100},
+    {"k": 10}
+  ]
+} %}
+{% set p_requested_search_ops = search_ops | default(p_builtin_search_ops[p_search_family]) %}
+{% set p_configured_search_ops = (
+  p_requested_search_ops.get(p_vector_index_type, p_requested_search_ops.get("default", p_builtin_search_ops[p_search_family]))
+  if p_requested_search_ops is mapping else p_requested_search_ops
+) %}
+{% set p_reserved_search_keys = ["k", "num_candidates", "oversample"] %}
+{% set p_search_ops = [] %}
+{%- for config in p_configured_search_ops -%}
+  {%- set name_parts = [config.k | string] -%}
+  {%- if config.num_candidates is defined -%}
+    {%- set _ = name_parts.append(config.num_candidates | string) -%}
+  {%- endif -%}
+  {%- if config.oversample is defined -%}
+    {%- set _ = name_parts.append("oversample-" ~ config.oversample) -%}
+  {%- endif -%}
+  {%- set extra = {} -%}
+  {%- for key, value in config | dictsort if key not in p_reserved_search_keys -%}
+    {%- set _ = extra.update({key: value}) -%}
+    {%- set _ = name_parts.append(key ~ "-" ~ value) -%}
+  {%- endfor -%}
+  {%- set _ = p_search_ops.append({
+    "suffix": name_parts | join("-"),
+    "k": config.k,
+    "num_candidates": config.num_candidates | default(none),
+    "oversample": config.oversample | default(oversample | default(none)),
+    "extra": extra
+  }) -%}
+{%- endfor %}
+{% set p_ground_truth_k = p_search_ops | map(attribute="k") | max %}
+{
+  "version": 2,
+  "description": "Benchmark for dense vector indexing and search with optional filters and recall measurement",
+  "indices": [
+    {
+      "name": {{ p_index_name | tojson }},
+      "body": "index.json"
+    }
+  ],
+  "corpora": [
+    {
+      "name": {{ p_corpus_name | tojson }},
+      "base-url": {{ p_base_url | tojson }},
+      "documents": {{ p_corpus_files | tojson }}
+    }
+  ],
+  "operations": [
+    {{ rally.collect(parts="operations/*.json") }}
+  ],
+  "challenges": [
+    {{ rally.collect(parts="challenges/*.json") }}
+  ]
+}

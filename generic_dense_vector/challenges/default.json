@@ -1,0 +1,191 @@
+{% set p_include_force_merge = (include_force_merge | default(build_flavor != "serverless")) %}
+{
+  "name": "index-and-search",
+  "description": "Indexes vectors, then executes kNN searches and recall measurements",
+  "default": true,
+  "parameters": {
+    "base_url": {{ p_base_url | tojson }},
+    "queries_file": {{ p_queries_file | tojson }},
+    "download_queries": {{ p_queries_provided | tojson }}
+  },
+  "schedule": [
+    {
+      "tags": ["setup"],
+      "operation": {
+        "operation-type": "delete-index"
+      }
+    },
+    {
+      "tags": ["setup"],
+      "operation": {
+        "operation-type": "create-index",
+        "settings": {{index_settings | default({}) | tojson}}
+      }
+    },
+    {
+      "tags": ["setup"],
+      "operation": {
+        "operation-type": "cluster-health",
+        "request-params": {
+          "wait_for_status": "green"
+        },
+        "retry-until-success": true
+      }
+    },
+    {
+      "name": "index-append",
+      "tags": ["index"],
+      "operation": {
+        "operation-type": "bulk",
+        "corpora": {{ p_corpus_name | tojson }},
+        "bulk-size": {{bulk_size | default(500)}},
+        "ingest-percentage": {{ingest_percentage | default(100)}}
+      },
+      "warmup-time-period": {{ bulk_warmup | default(40) | int }},
+      "clients": {{bulk_indexing_clients | default(1)}}
+    },
+    {
+      "name": "refresh-after-index",
+      "tags": ["index"],
+      "operation": {
+        "operation-type": "refresh",
+        "request-timeout": 1000,
+        "include-in-reporting": true
+      }
+    },
+    {
+      "name": "wait-until-merges-finish-after-index",
+      "tags": ["index"],
+      "operation": {
+        "operation-type": "index-stats",
+        "index": "_all",
+        "condition": {
+          "path": "_all.total.merges.current",
+          "expected-value": 0
+        },
+        "retry-until-success": true,
+        "retries": 1440,
+        "retry-on-error": true,
+        "retry-wait-period": 30,
+        "include-in-reporting": false
+      }
+    },
+    {# serverless-post-ingest-sleep-marker-start #}{%- if post_ingest_sleep|default(false) -%}
+    {
+      "name": "post-ingest-sleep-after-index",
+      "tags": ["index"],
+      "operation": {
+        "operation-type": "sleep",
+        "duration": {{ post_ingest_sleep_duration|default(30) }}
+      }
+    },
+    {%- endif -%}{# serverless-post-ingest-sleep-marker-end #}
+    {%- if not p_queries_provided %}
+    {
+      "name": "sample-queries",
+      "tags": ["search", "search-after-force-merge"],
+      "operation": {
+        "operation-type": "sample-queries",
+        "index": {{ p_index_name | tojson }},
+        "queries-file": {{ p_queries_file | tojson }},
+        "count": {{ query_count | default(1000) | int }},
+        "include-in-reporting": false
+      }
+    },
+    {%- endif %}
+    {%- for c in p_search_ops %}
+    {
+      "name": "knn-search-{{ c.suffix }}",
+      "tags": ["search"],
+      "operation": "knn-search-{{ c.suffix }}",
+      "warmup-iterations": {{ warmup_iterations | default(1000) | int }},
+      "iterations": {{ iterations | default(10000) | int }},
+      "clients": 1
+    },
+    {
+      "name": "knn-search-{{ c.suffix }}-multi-client",
+      "tags": ["search"],
+      "operation": "knn-search-{{ c.suffix }}",
+      "warmup-iterations": {{ warmup_iterations | default(1000) | int }},
+      "iterations": {{ iterations | default(10000) | int }},
+      "clients": {{ search_clients | default(8) | int }}
+    },
+    {%- endfor %}
+    {%- for c in p_search_ops %}
+    {
+      "name": "knn-recall-{{ c.suffix }}",
+      "tags": ["search"],
+      "operation": "knn-recall-{{ c.suffix }}"
+    }{{ "," if not loop.last or p_include_force_merge }}
+    {%- endfor %}
+    {# non-serverless-after-force-merge-marker-start #}{%- if p_include_force_merge -%}
+    {
+      "tags": ["force-merge"],
+      "operation": {
+        "operation-type": "force-merge",
+        "mode": "polling",
+        "max-num-segments": {{ max_num_segments | default(1) }},
+        "request-timeout": {{ force_merge_timeout | default(7200) }},
+        "include-in-reporting": true
+      }
+    },
+    {
+      "name": "refresh-after-force-merge",
+      "tags": ["force-merge"],
+      "operation": "refresh"
+    },
+    {
+      "name": "wait-until-merges-finish",
+      "tags": ["force-merge"],
+      "operation": {
+        "operation-type": "index-stats",
+        "index": "_all",
+        "condition": {
+          "path": "_all.total.merges.current",
+          "expected-value": 0
+        },
+        "retry-until-success": true,
+        "retries": 1440,
+        "retry-on-error": true,
+        "retry-wait-period": 30,
+        "include-in-reporting": true
+      }
+    },
+    {# serverless-post-ingest-sleep-marker-start #}{%- if post_ingest_sleep|default(false) -%}
+    {
+      "name": "post-ingest-sleep",
+      "tags": ["force-merge"],
+      "operation": {
+        "operation-type": "sleep",
+        "duration": {{ post_ingest_sleep_duration|default(30) }}
+      }
+    },
+    {%- endif -%}{# serverless-post-ingest-sleep-marker-end #}
+    {%- for c in p_search_ops %}
+    {
+      "name": "knn-search-{{ c.suffix }}-force-merge",
+      "tags": ["search-after-force-merge"],
+      "operation": "knn-search-{{ c.suffix }}",
+      "warmup-iterations": {{ warmup_iterations | default(1000) | int }},
+      "iterations": {{ iterations | default(10000) | int }},
+      "clients": 1
+    },
+    {
+      "name": "knn-search-{{ c.suffix }}-multi-client-force-merge",
+      "tags": ["search-after-force-merge"],
+      "operation": "knn-search-{{ c.suffix }}",
+      "warmup-iterations": {{ warmup_iterations | default(1000) | int }},
+      "iterations": {{ iterations | default(10000) | int }},
+      "clients": {{ search_clients | default(8) | int }}
+    },
+    {%- endfor %}
+    {%- for c in p_search_ops %}
+    {
+      "name": "knn-recall-{{ c.suffix }}-force-merge",
+      "tags": ["search-after-force-merge"],
+      "operation": "knn-recall-{{ c.suffix }}"
+    }{{ "," if not loop.last }}
+    {%- endfor %}
+    {%- endif -%}{# non-serverless-after-force-merge-marker-end #}
+  ]
+}

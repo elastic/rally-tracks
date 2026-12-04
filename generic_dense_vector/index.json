@@ -1,0 +1,62 @@
+{% import "datasets.jinja" as datasets %}
+{% set p_defaults = datasets.builtin.get(dataset_name | default(datasets.default_name), {}) %}
+{% set p_vector_dims = vector_dims | default(p_defaults.vector_dims) %}
+{% set p_mapping_properties = mapping_properties | default(p_defaults.mapping_properties | default({})) %}
+{
+{%- set comma = joiner(",") -%}
+  "settings": {
+    "index": {
+      {%- if index_mode is defined -%}
+      {{comma()}}
+      "mode": {{ index_mode | tojson }}
+      {%- endif -%}
+      {%- if enable_experimental_features | default(true) -%}
+      {{comma()}}
+      "dense_vector.experimental_features": true
+      {%- endif -%}
+      {# non-serverless-index-settings-marker-start #}{%- if build_flavor != "serverless" or serverless_operator == true -%}
+      {{comma()}}
+      "number_of_shards": {{ number_of_shards | default(1) }},
+      "number_of_replicas": {{ number_of_replicas | default(0) }}
+      {%- endif -%}{# non-serverless-index-settings-marker-end #}
+    }
+  },
+  "mappings": {
+    "dynamic": false,
+    "properties": {
+      "emb": {
+        "type": "dense_vector",
+        {%- if vector_index_element_type is defined %}
+        "element_type": {{ vector_index_element_type | tojson }},
+        {%- endif %}
+        "dims": {{ p_vector_dims }},
+        "index": true,
+        "similarity": {{ vector_similarity | default("cosine") | tojson }},
+        "index_options": {
+          "type": {{ vector_index_type | default("bbq_disk") | tojson }}
+          {%- if vector_index_on_disk_rescore is defined %},
+          "on_disk_rescore": {{ vector_index_on_disk_rescore | tojson }}
+          {%- endif -%}
+          {%- if hnsw_m is defined %},
+          "m": {{ hnsw_m }}
+          {%- endif %}
+          {%- if hnsw_ef_construction is defined %},
+          "ef_construction": {{ hnsw_ef_construction }}
+          {%- endif %}
+          {%- if bits is defined %},
+          "bits": {{ bits }}
+          {%- endif %}
+          {%- for option_name, option_value in (vector_index_options | default({})).items() %},
+          {{ option_name | tojson }}: {{ option_value | tojson }}
+          {%- endfor %}
+        }
+      },
+      "docid": {
+        "type": "keyword"
+      }
+      {%- for property_name, property_definition in p_mapping_properties.items() %},
+      {{ property_name | tojson }}: {{ property_definition | tojson }}
+      {%- endfor %}
+    }
+  }
+}

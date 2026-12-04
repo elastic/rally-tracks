@@ -1,0 +1,28 @@
+{% set default_name = "arxiv_for_fanns" %}
+{% set builtin = {
+  "arxiv_for_fanns": {
+    "corpus_name": "arxiv-for-fanns-large",
+    "queries_file": "queries_emis.json.zst",
+    "vector_dims": 4096,
+    "corpus_files": [
+      {"source-file": "arxiv_for_fanns_large_001.zst", "document-count": 500000, "compressed-bytes": 19780856504, "uncompressed-bytes": 44164643502},
+      {"source-file": "arxiv_for_fanns_large_002.zst", "document-count": 500000, "compressed-bytes": 19791349354, "uncompressed-bytes": 44172566995},
+      {"source-file": "arxiv_for_fanns_large_003.zst", "document-count": 500000, "compressed-bytes": 19797248874, "uncompressed-bytes": 44174554365},
+      {"source-file": "arxiv_for_fanns_large_004.zst", "document-count": 500000, "compressed-bytes": 19800501318, "uncompressed-bytes": 44174955116},
+      {"source-file": "arxiv_for_fanns_large_005.zst", "document-count": 500000, "compressed-bytes": 19787609122, "uncompressed-bytes": 44161920602},
+      {"source-file": "arxiv_for_fanns_large_006.zst", "document-count": 235264, "compressed-bytes": 9294506041, "uncompressed-bytes": 20763578437}
+    ],
+    "mapping_properties": {
+      "submitter": {"type": "keyword"},
+      "has_comments": {"type": "boolean"},
+      "main_categories": {"type": "keyword"},
+      "sub_categories": {"type": "keyword"},
+      "number_of_main_categories": {"type": "integer"},
+      "number_of_sub_categories": {"type": "integer"},
+      "number_of_versions": {"type": "integer"},
+      "update_date": {"type": "integer"},
+      "authors": {"type": "keyword"},
+      "number_of_authors": {"type": "integer"}
+    }
+  }
+} %}

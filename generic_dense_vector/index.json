@@ -1,3 +1,7 @@
+{% import "datasets.jinja" as datasets %}
+{% set p_defaults = datasets.builtin.get(dataset_name | default(datasets.default_name), {}) %}
+{% set p_vector_dims = vector_dims | default(p_defaults.vector_dims) %}
+{% set p_mapping_properties = mapping_properties | default(p_defaults.mapping_properties | default({})) %}
 {
 {%- set comma = joiner(",") -%}
   "settings": {
@@ -25,7 +29,7 @@
         {%- if vector_index_element_type is defined %}
         "element_type": {{ vector_index_element_type | tojson }},
         {%- endif %}
-        "dims": 4096,
+        "dims": {{ p_vector_dims }},
         "index": true,
         "similarity": {{ vector_similarity | default("cosine") | tojson }},
         "index_options": {
@@ -42,42 +46,17 @@
           {%- if bits is defined %},
           "bits": {{ bits }}
           {%- endif %}
+          {%- for option_name, option_value in (vector_index_options | default({})).items() %},
+          {{ option_name | tojson }}: {{ option_value | tojson }}
+          {%- endfor %}
         }
       },
       "docid": {
         "type": "keyword"
-      },
-      "submitter": {
-        "type": "keyword"
-      },
-      "has_comments": {
-        "type": "boolean"
-      },
-      "main_categories": {
-        "type": "keyword"
-      },
-      "sub_categories": {
-        "type": "keyword"
-      },
-      "number_of_main_categories": {
-        "type": "integer"
-      },
-      "number_of_sub_categories": {
-        "type": "integer"
-      },
-      "number_of_versions": {
-        "type": "integer"
-      },
-      "update_date": {
-        "type": "integer"
-      },
-      "authors": {
-        "type": "keyword"
-      },
-      "number_of_authors": {
-        "type": "integer"
       }
-
+      {%- for property_name, property_definition in p_mapping_properties.items() %},
+      {{ property_name | tojson }}: {{ property_definition | tojson }}
+      {%- endfor %}
     }
   }
 }

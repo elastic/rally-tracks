@@ -1,0 +1,29 @@
+{%- for c in p_search_ops %}
+{
+  "name": "knn-search-{{ c.suffix }}",
+  "operation-type": "search",
+  "param-source": "knn-search-param-source",
+  "queries-file": {{ p_queries_file | tojson }},
+  "k": {{ c.k }},
+  "num-candidates": {{ c.num_candidates | tojson }},
+  "oversample": {{ c.oversample | tojson }},
+  "knn-options": {{ c.extra | tojson }},
+  "request-timeout": {{ search_request_timeout | default(600) }}
+},
+{
+  "name": "knn-recall-{{ c.suffix }}",
+  "operation-type": "knn-recall",
+  "param-source": "knn-recall-param-source",
+  "queries-file": {{ p_queries_file | tojson }},
+  "k": {{ c.k }},
+  "num-candidates": {{ c.num_candidates | tojson }},
+  "ground-truth-k": {{ p_ground_truth_k }},
+  "oversample": {{ c.oversample | tojson }},
+  "knn-options": {{ c.extra | tojson }},
+  "similarity": {{ p_vector_similarity | tojson }},
+  "compute-ground-truth": {{ (not p_queries_provided) | tojson }},
+  "request-timeout": {{ recall_request_timeout | default(600) }},
+  "ingest-percentage": {{ ingest_percentage | default(100) }},
+  "include-in-reporting": false
+}{{ "," if not loop.last }}
+{%- endfor -%}

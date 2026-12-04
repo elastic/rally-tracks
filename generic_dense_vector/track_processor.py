@@ -4,10 +4,8 @@ import os
 
 import aiohttp
 
-DEFAULT_QUERIES_FILENAME = "queries_emis.json.zst"
 
-
-class ArxivQueriesDownloader:
+class QueriesDownloader:
     def __init__(self):
         self.logger = logging.getLogger(__name__)
 
@@ -17,8 +15,11 @@ class ArxivQueriesDownloader:
     def on_prepare_track(self, track, data_root_dir):
         params = track.selected_challenge_or_default.parameters
 
-        base_url = params.get("base_url", "https://rally-tracks.elastic.co/arxiv_for_fanns")
-        queries_file = params.get("queries_file", DEFAULT_QUERIES_FILENAME)
+        if not params["download_queries"]:
+            return []
+
+        base_url = params["base_url"]
+        queries_file = params["queries_file"]
 
         track_dir = os.path.dirname(__file__)
         dest = os.path.join(track_dir, queries_file)

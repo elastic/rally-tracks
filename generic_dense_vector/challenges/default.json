@@ -1,12 +1,12 @@
 {% set p_include_force_merge = (include_force_merge | default(build_flavor != "serverless")) %}
-{% set p_search_ops = [(100, 128), (100, 256), (100, 512), (10, 64), (10, 128), (10, 256), (10, 512)] %}
 {
   "name": "index-and-search",
-  "description": "Indexes vectors, then executes filtered searches and recall measurements",
+  "description": "Indexes vectors, then executes kNN searches and recall measurements",
   "default": true,
   "parameters": {
-    "base_url": "{{ base_url | default('https://rally-tracks.elastic.co/arxiv_for_fanns') }}",
-    "queries_file": "{{ queries_file | default('queries_emis.json.zst') }}"
+    "base_url": {{ p_base_url | tojson }},
+    "queries_file": {{ p_queries_file | tojson }},
+    "download_queries": {{ p_queries_provided | tojson }}
   },
   "schedule": [
     {
@@ -37,7 +37,7 @@
       "tags": ["index"],
       "operation": {
         "operation-type": "bulk",
-        "corpora": {{corpora | default("arxiv-for-fanns-large") | tojson}},
+        "corpora": {{ p_corpus_name | tojson }},
         "bulk-size": {{bulk_size | default(500)}},
         "ingest-percentage": {{ingest_percentage | default(100)}}
       },
@@ -80,29 +80,42 @@
       }
     },
     {%- endif -%}{# serverless-post-ingest-sleep-marker-end #}
-    {%- for k, nc in p_search_ops %}
+    {%- if not p_queries_provided %}
     {
-      "name": "knn-search-{{ k }}-{{ nc }}",
+      "name": "sample-queries",
+      "tags": ["search", "search-after-force-merge"],
+      "operation": {
+        "operation-type": "sample-queries",
+        "index": {{ p_index_name | tojson }},
+        "queries-file": {{ p_queries_file | tojson }},
+        "count": {{ query_count | default(1000) | int }},
+        "include-in-reporting": false
+      }
+    },
+    {%- endif %}
+    {%- for c in p_search_ops %}
+    {
+      "name": "knn-search-{{ c.suffix }}",
       "tags": ["search"],
-      "operation": "knn-search-{{ k }}-{{ nc }}",
+      "operation": "knn-search-{{ c.suffix }}",
       "warmup-iterations": {{ warmup_iterations | default(1000) | int }},
       "iterations": {{ iterations | default(10000) | int }},
       "clients": 1
     },
     {
-      "name": "knn-search-{{ k }}-{{ nc }}-multi-client",
+      "name": "knn-search-{{ c.suffix }}-multi-client",
       "tags": ["search"],
-      "operation": "knn-search-{{ k }}-{{ nc }}",
+      "operation": "knn-search-{{ c.suffix }}",
       "warmup-iterations": {{ warmup_iterations | default(1000) | int }},
       "iterations": {{ iterations | default(10000) | int }},
       "clients": {{ search_clients | default(8) | int }}
     },
     {%- endfor %}
-    {%- for k, nc in p_search_ops %}
+    {%- for c in p_search_ops %}
     {
-      "name": "knn-recall-{{ k }}-{{ nc }}",
+      "name": "knn-recall-{{ c.suffix }}",
       "tags": ["search"],
-      "operation": "knn-recall-{{ k }}-{{ nc }}"
+      "operation": "knn-recall-{{ c.suffix }}"
     }{{ "," if not loop.last or p_include_force_merge }}
     {%- endfor %}
     {# non-serverless-after-force-merge-marker-start #}{%- if p_include_force_merge -%}
@@ -148,29 +161,29 @@
       }
     },
     {%- endif -%}{# serverless-post-ingest-sleep-marker-end #}
-    {%- for k, nc in p_search_ops %}
+    {%- for c in p_search_ops %}
     {
-      "name": "knn-search-{{ k }}-{{ nc }}-force-merge",
+      "name": "knn-search-{{ c.suffix }}-force-merge",
       "tags": ["search-after-force-merge"],
-      "operation": "knn-search-{{ k }}-{{ nc }}",
+      "operation": "knn-search-{{ c.suffix }}",
       "warmup-iterations": {{ warmup_iterations | default(1000) | int }},
       "iterations": {{ iterations | default(10000) | int }},
       "clients": 1
     },
     {
-      "name": "knn-search-{{ k }}-{{ nc }}-multi-client-force-merge",
+      "name": "knn-search-{{ c.suffix }}-multi-client-force-merge",
       "tags": ["search-after-force-merge"],
-      "operation": "knn-search-{{ k }}-{{ nc }}",
+      "operation": "knn-search-{{ c.suffix }}",
       "warmup-iterations": {{ warmup_iterations | default(1000) | int }},
       "iterations": {{ iterations | default(10000) | int }},
       "clients": {{ search_clients | default(8) | int }}
     },
     {%- endfor %}
-    {%- for k, nc in p_search_ops %}
+    {%- for c in p_search_ops %}
     {
-      "name": "knn-recall-{{ k }}-{{ nc }}-force-merge",
+      "name": "knn-recall-{{ c.suffix }}-force-merge",
       "tags": ["search-after-force-merge"],
-      "operation": "knn-recall-{{ k }}-{{ nc }}"
+      "operation": "knn-recall-{{ c.suffix }}"
     }{{ "," if not loop.last }}
     {%- endfor %}
     {%- endif -%}{# non-serverless-after-force-merge-marker-end #}

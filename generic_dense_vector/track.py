@@ -7,12 +7,18 @@ from collections import defaultdict
 import zstandard
 from esrally.track import loader
 
-from .track_processor import ArxivQueriesDownloader
+from .track_processor import QueriesDownloader
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_QUERIES_FILENAME = "queries_emis.json.zst"
 VECTOR_FIELD = "emb"
+
+SIMILARITY_SCRIPTS = {
+    "cosine": "cosineSimilarity(params.query, 'emb') + 1.0",
+    "dot_product": "(1.0 + dotProduct(params.query, 'emb')) / 2.0",
+    "l2_norm": "1.0 / (1.0 + l2norm(params.query, 'emb'))",
+    "max_inner_product": "double d = dotProduct(params.query, 'emb'); return d < 0 ? 1.0 / (1.0 - d) : d + 1.0;",
+}
 
 
 def _load_queries(queries_path):
@@ -27,22 +33,44 @@ def _load_queries(queries_path):
     return queries
 
 
+def _build_knn_clause(query, k, num_candidates, oversample, knn_options):
+    knn_clause = {"field": VECTOR_FIELD, "query_vector": query["emb"], "k": k}
+    if num_candidates is not None:
+        knn_clause["num_candidates"] = num_candidates
+    if query.get("filter"):
+        knn_clause["filter"] = query["filter"]
+    if oversample is not None:
+        knn_clause["rescore_vector"] = {"oversample": oversample}
+    knn_clause.update(knn_options or {})
+    return knn_clause
+
+
+def _docids(result):
+    ids = []
+    for hit in result["hits"]["hits"]:
+        docid_values = hit.get("fields", {}).get("docid")
+        if docid_values is not None:
+            ids.append(str(docid_values[0]))
+    return ids
+
+
 class GroundTruthStore:
-    """Cache for brute-force exact ground truth, keyed by (index, ingest_percentage, query_number).
+    """Cache for brute-force exact ground truth.
 
     Uses an lru_cache singleton so the cache survives across sequential task steps in the same
     worker process. Do not cache anything loop-bound (async clients, locks) - only plain data.
     """
 
     def __init__(self):
-        # (index, ingest_percentage) -> {query_number: [ordered docid strings]}
+        # (index, ingest_percentage, queries_path, similarity) -> {query_number: [ordered docid strings]}
         self._store = defaultdict(dict)
 
-    async def get(self, client, index, ingest_percentage, query_number, query, size, request_cache):
-        cached = self._store[(index, ingest_percentage)].get(query_number)
+    async def get(self, client, key, query_number, query, size, request_cache):
+        index, _, _, similarity = key
+        cached = self._store[key].get(query_number)
         if cached is None or len(cached) < size:
-            cached = await _exact_ground_truth(client, index, query, size, request_cache)
-            self._store[(index, ingest_percentage)][query_number] = cached
+            cached = await _exact_ground_truth(client, index, query, size, request_cache, similarity)
+            self._store[key][query_number] = cached
         return cached[:size]
 
     @classmethod
@@ -51,19 +79,21 @@ class GroundTruthStore:
         return cls()
 
 
-async def _exact_ground_truth(client, index, query, k, request_cache):
-    """Compute exact top-k ground truth via cosine similarity over the indexed subset.
+async def _exact_ground_truth(client, index, query, k, request_cache, similarity):
+    """Compute exact top-k ground truth by scoring every document matching the filter.
 
     Returns an ordered list of docid strings (highest similarity first).
     """
+    if similarity not in SIMILARITY_SCRIPTS:
+        raise ValueError(f"Unsupported similarity '{similarity}'. Supported: {sorted(SIMILARITY_SCRIPTS)}")
     result = await client.search(
         index=index,
         body={
             "query": {
                 "script_score": {
-                    "query": query["filter"],
+                    "query": query.get("filter") or {"match_all": {}},
                     "script": {
-                        "source": "cosineSimilarity(params.query, 'emb') + 1.0",
+                        "source": SIMILARITY_SCRIPTS[similarity],
                         "params": {"query": query["emb"]},
                     },
                 }
@@ -74,12 +104,7 @@ async def _exact_ground_truth(client, index, query, k, request_cache):
         },
         request_cache=request_cache,
     )
-    ids = []
-    for hit in result["hits"]["hits"]:
-        docid_values = hit.get("fields", {}).get("docid")
-        if docid_values is not None:
-            ids.append(str(docid_values[0]))
-    return ids
+    return _docids(result)
 
 
 class KnnSearchParamSource:
@@ -98,31 +123,33 @@ class KnnSearchParamSource:
         self._index_name = params.get("index", default_index)
         self._params = params
 
-        queries_file = params.get("queries-file", DEFAULT_QUERIES_FILENAME)
-        queries_path = os.path.join(os.path.dirname(__file__), queries_file)
-        self._queries = _load_queries(queries_path)
-        if not self._queries:
-            raise ValueError(f"No queries loaded from '{queries_path}'. " "Ensure the track processor downloaded the queries file.")
+        self._queries_path = os.path.join(os.path.dirname(__file__), params["queries-file"])
+        self._queries = None
         self._iters = 0
         self.infinite = True
 
     def partition(self, partition_index, total_partitions):
         return self
 
+    def _ensure_queries_loaded(self):
+        if self._queries is None:
+            queries = _load_queries(self._queries_path)
+            if not queries:
+                raise ValueError(f"No queries loaded from '{self._queries_path}'.")
+            self._queries = queries
+
     def params(self):
+        self._ensure_queries_loaded()
         query = self._queries[self._iters]
         self._iters = (self._iters + 1) % len(self._queries)
 
-        oversample = self._params.get("oversample")
-        knn = {
-            "field": VECTOR_FIELD,
-            "query_vector": query["emb"],
-            "k": self._params.get("k", 100),
-            "num_candidates": self._params.get("num-candidates", 256),
-            "filter": query["filter"],
-        }
-        if oversample is not None:
-            knn["rescore_vector"] = {"oversample": oversample}
+        knn = _build_knn_clause(
+            query,
+            self._params["k"],
+            self._params.get("num-candidates"),
+            self._params.get("oversample"),
+            self._params.get("knn-options"),
+        )
         return {
             "index": self._index_name,
             "cache": self._params.get("cache", False),
@@ -139,49 +166,60 @@ class KnnRecallParamSource:
 
         self._index_name = params.get("index", default_index)
         self._params = params
-        queries_file = params.get("queries-file", DEFAULT_QUERIES_FILENAME)
-        self._queries_path = os.path.join(os.path.dirname(__file__), queries_file)
+        self._queries_path = os.path.join(os.path.dirname(__file__), params["queries-file"])
         self.infinite = True
 
     def partition(self, partition_index, total_partitions):
         return self
 
     def params(self):
-        k = self._params.get("k", 100)
+        k = self._params["k"]
         return {
             "index": self._index_name,
             "cache": self._params.get("cache", False),
             "k": k,
-            "num_candidates": self._params.get("num-candidates", 256),
+            "num_candidates": self._params.get("num-candidates"),
             "oversample": self._params.get("oversample"),
+            "knn_options": self._params.get("knn-options"),
+            "similarity": self._params.get("similarity", "cosine"),
             "request-timeout": self._params.get("request-timeout", 600),
             "queries_path": self._queries_path,
             "ingest_percentage": self._params.get("ingest-percentage", 100),
             "ground_truth_k": self._params.get("ground-truth-k", k),
+            "compute_ground_truth": self._params.get("compute-ground-truth", False),
         }
 
 
 class KnnRecallRunner:
-    """Run a filtered kNN query for each entry in the queries file and compute recall."""
+    """Run a kNN query for each entry in the queries file and compute recall.
+
+    Ground truth comes from the `ids` of each query. It is computed with an exact search instead when only part
+    of the corpus was ingested (ingest_percentage < 100) or when `compute_ground_truth` is set, which is the case
+    when no queries file was provided.
+    """
 
     async def __call__(self, es, params):
         k = params["k"]
         ground_truth_k = max(params.get("ground_truth_k", k), k)
-        num_candidates = params["num_candidates"]
+        num_candidates = params.get("num_candidates")
         index = params["index"]
         request_cache = params["cache"]
         request_timeout = params.get("request-timeout")
         queries_path = params["queries_path"]
         ingest_percentage = params.get("ingest_percentage", 100)
+        similarity = params.get("similarity", "cosine")
+        compute_ground_truth = ingest_percentage < 100 or params.get("compute_ground_truth", False)
 
         if not os.path.isfile(queries_path):
             raise FileNotFoundError(
-                f"Queries file not found at '{queries_path}'. " "The track processor should have downloaded it during track preparation."
+                f"Queries file not found at '{queries_path}'. The track processor should have downloaded it during track preparation."
             )
 
         client = es.options(request_timeout=request_timeout) if request_timeout else es
         oversample = params.get("oversample")
+        knn_options = params.get("knn_options")
         store = GroundTruthStore.get_instance()
+        store_key = (index, ingest_percentage, queries_path, similarity)
 
         recall_total = 0
         ground_truth_total = 0
@@ -197,16 +235,7 @@ class KnnRecallRunner:
                     continue
 
                 query = json.loads(line)
-
-                knn_clause = {
-                    "field": VECTOR_FIELD,
-                    "query_vector": query["emb"],
-                    "k": k,
-                    "num_candidates": num_candidates,
-                    "filter": query.get("filter"),
-                }
-                if oversample is not None:
-                    knn_clause["rescore_vector"] = {"oversample": oversample}
+                knn_clause = _build_knn_clause(query, k, num_candidates, oversample, knn_options)
 
                 try:
                     result = await client.search(
@@ -217,7 +246,7 @@ class KnnRecallRunner:
                     )
                 except Exception:
                     logger.warning(
-                        "Search failed for query with filter %s (k=%d, num_candidates=%d); skipping",
+                        "Search failed for query with filter %s (k=%d, num_candidates=%s); skipping",
                         query.get("filter"),
                         k,
                         num_candidates,
@@ -227,15 +256,10 @@ class KnnRecallRunner:
                     query_number += 1
                     continue
 
-                knn_ids = set()
-                for hit in result["hits"]["hits"]:
-                    docid_values = hit.get("fields", {}).get("docid")
-                    if docid_values is None:
-                        continue
-                    knn_ids.add(str(docid_values[0]))
+                knn_ids = set(_docids(result))
 
-                if ingest_percentage < 100:
-                    ordered = await store.get(client, index, ingest_percentage, query_number, query, ground_truth_k, request_cache)
+                if compute_ground_truth:
+                    ordered = await store.get(client, store_key, query_number, query, ground_truth_k, request_cache)
                     ground_truth = set(ordered[:k])
                 else:
                     ground_truth = {str(doc_id) for doc_id in query["ids"][:k]}
@@ -269,9 +293,41 @@ class KnnRecallRunner:
         return "knn-recall"
 
 
+class SampleQueriesRunner:
+    """Write query vectors sampled from the indexed documents to a queries file.
+
+    Used when no queries file is provided. The sampled queries have no filter, and no `ids`, so recall is
+    measured against exact ground truth. Each sampled vector is also an indexed document.
+    """
+
+    async def __call__(self, es, params):
+        queries_path = os.path.join(os.path.dirname(__file__), params["queries-file"])
+        count = params["count"]
+        result = await es.search(
+            index=params["index"],
+            body={
+                "query": {"function_score": {"query": {"match_all": {}}, "random_score": {"seed": params.get("seed", 42), "field": "_seq_no"}}},
+                "size": count,
+                "_source": [VECTOR_FIELD],
+            },
+        )
+        hits = result["hits"]["hits"]
+        if not hits:
+            raise ValueError(f"Cannot sample queries: index '{params['index']}' has no documents.")
+        with zstandard.open(queries_path, "wt") as f:
+            for hit in hits:
+                f.write(json.dumps({"emb": hit["_source"][VECTOR_FIELD]}) + "\n")
+        logger.info("Wrote %d sampled queries to '%s'", len(hits), queries_path)
+        return {"weight": len(hits), "unit": "queries"}
+
+    def __repr__(self, *args, **kwargs):
+        return "sample-queries"
+
+
 def register(registry):
-    registry.register_track_processor(ArxivQueriesDownloader())
+    registry.register_track_processor(QueriesDownloader())
     registry.register_track_processor(loader.DefaultTrackPreparator())
     registry.register_param_source("knn-search-param-source", KnnSearchParamSource)
     registry.register_param_source("knn-recall-param-source", KnnRecallParamSource)
     registry.register_runner("knn-recall", KnnRecallRunner(), async_runner=True)
+    registry.register_runner("sample-queries", SampleQueriesRunner(), async_runner=True)

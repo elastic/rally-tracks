@@ -34,7 +34,7 @@
       "tags": ["index"],
       "operation": "index-append",
       "warmup-time-period": {{ bulk_warmup | default(40) | int }},
-      "clients": {{ bulk_indexing_clients | default(8) | int }}
+      "clients": {{ bulk_indexing_clients | default(16) | int }}
     },
     {
       "name": "refresh-after-index",

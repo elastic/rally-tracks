@@ -4,9 +4,12 @@ This track benchmarks approximate kNN search on up to 1 billion 768-dimensional 
 
 ### Dataset
 
-The vectors are 768-dimensional CLIP embeddings from the [LAION](https://laion.ai/) dataset. They were
-**L2-normalized** before upload, so every vector has unit length. That is why the track can use
-`dot_product` similarity, which requires unit-length vectors. Distances in the ground truth are `1 - dot_product`.
+The vectors are 768-dimensional CLIP embeddings from the [LAION](https://laion.ai/) dataset. They come from the
+`laion-img-emb-768d-1Billion-cosine` dataset that Redis published with
+[redis/vector-db-benchmark](https://github.com/redis/vector-db-benchmark) (files in the `benchmarks.redislabs` S3
+bucket under `vecsim/laion-1b/`). They were
+**L2-normalized** before upload, so every vector has unit length. That is why the track can use `dot_product`
+similarity, which requires unit-length vectors. Distances in the ground truth are `1 - dot_product`.
 
 Documents are stored as NDJSON (one document per line, no bulk action lines) in 100 zstd-compressed files of
 10,000,000 documents each. Each file is about 30 GB compressed and 41 GB uncompressed. File `NNN` contains vids
@@ -33,6 +36,11 @@ Four dataset sizes are available through the `dataset` parameter:
 0–999,999, the same lines as the start of file `000`), so quick smoke tests only download ~3 GB.
 
 ### Queries and ground truth
+
+The queries and the `1b` ground truth come with the source dataset (file
+`laion-img-emb-768d-1Billion-cosine-queries.hdf5`, see above). The queries are not part of the indexed corpus:
+only 1,251 of them have an exact duplicate among the 1B documents. Like the documents, they were L2-normalized
+before upload.
 
 * `queries.json.bz2`: 10,000 query vectors, one JSON array per line. The search operations use them.
 * Ground truth: the same 10,000 queries with their exact top-100 neighbors,
@@ -116,7 +124,11 @@ Truncated queries are resolved with Elasticsearch's scores:
 3. A returned hit that is not listed counts as correct if its score is within `tie-epsilon / 2` of that score.
 
 This is safe because every vector closer than the k-th neighbor is listed, so an unlisted hit is either tied
-or worse. Hits that are only duplicates of each other, without an anchor, are not credited.
+or worse. Hits that are only duplicates of each other, without an anchor, are not credited: if none of the
+returned hits is listed, the query scores 0. For a query that is not truncated that is correct, because every
+vector tied with the k-th neighbor is listed, so the unlisted hits are farther away. For a truncated query the
+unlisted hits may be tied, so the query is counted in `queries_with_unresolved_truncated_ties` and its 0 is a
+lower bound.
 
 It only works if the final scores are computed from float32 stored vectors rather than from quantized ones, so
 that identical vectors get identical scores and distinct vectors keep the distance differences of the ground truth.
@@ -162,18 +174,19 @@ This track accepts the following parameters with `--track-params`:
 * `hnsw_m`, `hnsw_ef_construction` (default: not set, so the ES defaults apply).
 * `enable_experimental_features` (default: false): sets `index.dense_vector.experimental_features`.
 * `index_refresh_interval` (default: not set).
-* `include_non_serverless_index_settings` (default: true for non-serverless clusters).
-* `bulk_size` (default: 500), `bulk_indexing_clients` (default: 8), `bulk_warmup` (default: 40),
+* `include_non_serverless_index_settings` (default: true for non-serverless clusters, false for serverless clusters):
+  whether to set `number_of_shards` and `number_of_replicas`.
+* `bulk_size` (default: 500), `bulk_indexing_clients` (default: 16), `bulk_warmup` (default: 40),
   `ingest_percentage` (default: 100).
 * `refresh_timeout` (default: 3600): request timeout in seconds for the refresh after indexing.
 * `wait_for_merges_retries` (default: 5760): number of 30s polls while waiting for merges (48h).
 * `search_ops` (default: `[(10, 30), (10, 50), (10, 100), (10, 200), (10, 500), (100, 300), (100, 1000)]`): list
-  of `(k, num_candidates)`. Recall tasks are only scheduled for k <= 100, because the ground truth lists 100 neighbors per query. `num_candidates` applies per shard. With rescoring,
-  Elasticsearch uses `max(ceil(k * oversample), num_candidates)` candidates, so with the default `bbq_hnsw`
-  oversample of 3, values below `3 * k` behave like `3 * k`. The defaults are chosen to be distinct under that rule.
+  of `(k, num_candidates)`. Recall tasks are only scheduled for k <= 100, because the ground truth lists 100
+  neighbors per query. `num_candidates` applies per shard.
 * `oversample_rescore` (default: not set): query-time `rescore_vector.oversample`.
 * `warmup_iterations` (default: 100), `iterations` (default: 1000): per client, for each search task. The 10,000
-  queries are shuffled, so 1,000 iterations use a random 1,000 of them. `search_clients` (default: 8).
+  queries are shuffled, so 1,000 iterations use a random 1,000 of them.
+* `search_clients` (default: 8).
 * `include_recall` (default: true): adds recall tasks for every `(k, num_candidates)` with k <= 100, if a
   ground truth file matches the indexed documents (see above).
 * `recall_ground_truth_file` (default: the file for the indexed corpus, see above): the ground truth file in the

@@ -21,4 +21,10 @@
   "operation-type": "esql",
   "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
   "query": "FROM {{p_esql_target_prefix}}logs-system.syslog-default | STATS c = COUNT(host.hostname)"
+},
+{
+  "name": "esql_string_min_max_sorted",
+  "operation-type": "esql",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "query": "FROM {{p_esql_target_prefix}}logs-system.syslog-default | STATS lo = MIN(host.name), hi = MAX(host.name)"
 }

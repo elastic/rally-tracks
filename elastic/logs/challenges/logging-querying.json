@@ -249,6 +249,13 @@
       "iterations": 50,
       "tags": ["esql", "string-skipper", "range"]
     },
+    {
+      "operation": "esql_string_min_max_sorted",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["esql", "string-skipper", "min-max"]
+    },
 {%- endif %}
 {%- if p_include_esql_queries and p_mapping == "mapped" %}
     {

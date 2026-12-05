@@ -241,6 +241,38 @@
       "tags": ["string-skipper", "default-threshold", "clustered-plain"]
     },
 {%- endif %}
+{%- if p_include_string_skipper_queries and p_include_esql_queries and p_mapping == "mapped" %}
+    {
+      "operation": "esql_string_range_group_by",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["esql", "string-skipper", "range"]
+    },
+{%- endif %}
+{%- if p_include_esql_queries and p_mapping == "mapped" %}
+    {
+      "operation": "esql_string_like_text_count",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["esql", "string", "like"]
+    },
+    {
+      "operation": "esql_string_byte_length_filter",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["esql", "string", "byte-length"]
+    },
+    {
+      "operation": "esql_string_count_keyword",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["esql", "string", "count"]
+    },
+{%- endif %}
     {
       "name": "logging-queries",
       "parallel": {

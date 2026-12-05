@@ -1,0 +1,24 @@
+{
+  "name": "esql_string_range_group_by",
+  "operation-type": "esql",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "query": "FROM {{p_esql_target_prefix}}logs-system.syslog-default | WHERE host.hostname >= \"packer-5f44b003\" AND host.hostname < \"packer-5f46fdef\" | STATS c = COUNT(*) BY host.name | SORT c DESC, host.name ASC | LIMIT 5"
+},
+{
+  "name": "esql_string_like_text_count",
+  "operation-type": "esql",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "query": "FROM {{p_esql_target_prefix}}logs-system.syslog-default | WHERE message LIKE \"*Stopped Execute cloud*\" | STATS c = COUNT(*)"
+},
+{
+  "name": "esql_string_byte_length_filter",
+  "operation-type": "esql",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "query": "FROM {{p_esql_target_prefix}}logs-system.syslog-default | WHERE BYTE_LENGTH(host.name) > 55 | STATS c = COUNT(*)"
+},
+{
+  "name": "esql_string_count_keyword",
+  "operation-type": "esql",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "query": "FROM {{p_esql_target_prefix}}logs-system.syslog-default | STATS c = COUNT(host.hostname)"
+}

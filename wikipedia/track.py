@@ -6,6 +6,7 @@ from os import getcwd
 from os.path import dirname
 from typing import Iterator, List
 
+from esrally import exceptions
 from esrally.driver import runner
 from esrally.track.params import ParamSource
 
@@ -39,6 +40,13 @@ def ids_samples() -> List[str]:
     for i in range(100):
         ids.add(f"missing-id-{i}")
     return list(ids)
+
+
+def num_chunks_param(params) -> int:
+    num_chunks = int(params.get("num-chunks", 0))
+    if num_chunks < 0:
+        raise ValueError(f"'num-chunks' must not be negative, got [{num_chunks}]")
+    return num_chunks
 
 
 class SearchApplicationParams:
@@ -227,10 +235,38 @@ class EsqlSearchParamSource(QueryIteratorParamSource):
         # "source" returns the whole _source blob; "ids-only" returns just the
         # identifiers, so the fetch phase carries no field materialisation.
         self._fetch_mode = params.get("fetch-mode", "source")
+        self._num_chunks = num_chunks_param(params)
+        self._snippets_type = params.get("snippets-type", "semantic")
+        if self._snippets_type not in ("semantic", "lexical"):
+            raise ValueError(f"'snippets-type' must be 'semantic' or 'lexical', got [{self._snippets_type}]")
+        self._implicit_limit = params.get("implicit-limit", False)
+        self._fetch_phase = params.get("fetch-phase", False)
+
+    def _semantic_params(self, query):
+        # "num-chunks" 0 leaves out the EVAL, the baseline for the added cost. "implicit-limit" leaves out the LIMIT.
+        # The fetch_phase pragma is only accepted by snapshot builds.
+        field = self._search_fields
+        limit = "" if self._implicit_limit else f" | LIMIT { self._size }"
+        if self._num_chunks:
+            # An explicit type makes TOP_SNIPPETS fail instead of silently falling back to lexical snippets.
+            options = f'{{"type": "{ self._snippets_type }", "num_snippets": { self._num_chunks }, "order": "score"}}'
+            function = f'TOP_SNIPPETS({ field }, "{ query }", { options })'
+            tail = f" | EVAL chunks = { function } | KEEP _id, chunks"
+        else:
+            tail = " | KEEP _id"
+        params = {
+            "query": f'FROM { self._index_name } METADATA _id, _score | WHERE MATCH({ field }, "{ query }") | SORT _score DESC{ limit }{ tail }',
+            "detailed-results": self._detailed_results,
+        }
+        if self._fetch_phase:
+            params["body"] = {"accept_pragma_risks": True, "pragma": {"fetch_phase": True}}
+        return params
 
     def params(self):
         try:
             query = next(self._queries_iterator)
+            if self._query_type == "semantic":
+                return self._semantic_params(query)
             if self._query_type == "query-string":
                 query_body = f'QSTR("{ query }", {{"default_field": "{ self._search_fields }" }})'
             elif self._query_type == "match":
@@ -276,11 +312,14 @@ class QueryParamSource(QueryIteratorParamSource):
         # Mirrors EsqlSearchParamSource: "ids-only" turns _source off so the DSL
         # response carries the same payload as ESQL's KEEP _id, _score.
         self._fetch_mode = params.get("fetch-mode", "source")
+        self._num_chunks = num_chunks_param(params)
 
     def params(self):
         try:
             query = next(self._queries_iterator)
-            if self._query_type == "query-string":
+            if self._query_type == "semantic":
+                query_body = {"semantic": {"field": self._params["search-fields"], "query": query}}
+            elif self._query_type == "query-string":
                 query_body = {"query_string": {"query": query, "default_field": self._params["search-fields"]}}
             elif self._query_type == "kql":
                 query_body = {"kql": {"query": query, "default_field": self._params["search-fields"]}}
@@ -301,7 +340,13 @@ class QueryParamSource(QueryIteratorParamSource):
             "query": query_body,
             "size": self._params["size"],
         }
-        if self._fetch_mode == "ids-only":
+        if self._query_type == "semantic":
+            body["_source"] = False
+            body["track_total_hits"] = False
+            if self._num_chunks:
+                field = self._params["search-fields"]
+                body["highlight"] = {"fields": {field: {"type": "semantic", "number_of_fragments": self._num_chunks, "order": "score"}}}
+        elif self._fetch_mode == "ids-only":
             body["_source"] = False
         elif self._fetch_mode != "source":
             raise ValueError("Unknown fetch mode: " + self._fetch_mode)
@@ -370,6 +415,24 @@ class ConfigureSettingsRunner(runner.Runner):
         return "configure-settings"
 
 
+class AssertDocCountRunner(runner.Runner):
+    """Fails the race unless every index holds exactly the expected number of documents."""
+
+    async def __call__(self, es, params):
+        expected = int(params["expected-count"])
+        for index in params["indices"]:
+            actual = (await es.count(index=index))["count"]
+            if actual != expected:
+                raise exceptions.RallyAssertionError(
+                    f"Index [{index}] holds [{actual}] documents but [{expected}] were expected. The snapshot sample is the first "
+                    f"[{expected}] documents of the corpus indexed by a single client, so a different count means indexing failed."
+                )
+        return {"weight": 1, "unit": "ops", "success": True}
+
+    def __repr__(self, *args, **kwargs):
+        return "semantic-chunks-assert-doc-count"
+
+
 def register(registry):
     registry.register_param_source("query-search", QueryParamSource)
     registry.register_param_source("create-search-application-param-source", CreateSearchApplicationParamSource)
@@ -380,5 +443,6 @@ def register(registry):
     registry.register_param_source("retriever-search", RetrieverParamSource)
     registry.register_param_source("esql-search", EsqlSearchParamSource)
     registry.register_param_source("settings-param-source", SettingsParamSource)
+    registry.register_runner("semantic-chunks-assert-doc-count", AssertDocCountRunner(), async_runner=True)
     # Retry transient connection/timeout failures; retries come from the schedule.
     registry.register_runner("configure-settings", runner.Retry(ConfigureSettingsRunner()), async_runner=True)

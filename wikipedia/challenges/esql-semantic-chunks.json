@@ -1,0 +1,168 @@
+{# Keep kinds, sizes and chunks in sync with operations/semantic-chunks.json. #}
+{% set p_snapshot_repo_name = (snapshot_repo_name | default("wiki-semantic")) %}
+{% set p_snapshot_repo_type = (snapshot_repo_type | default("fs")) %}
+{% set p_snapshot_repo_settings = (snapshot_repo_settings | default({"location": "wiki_semantic_snapshots"})) %}
+{% set p_snapshot_name = (snapshot_name | default("wiki-semantic-100k")) %}
+{% set sc_indices = ["wiki-semantic-sparse", "wiki-semantic-dense"] %}
+{% set sc_kinds = ["sparse", "dense"] %}
+{% set sc_sizes = [10, 100] %}
+{% set sc_chunks = [1, 5] %}
+{% set sc_clients = (semantic_chunks_clients | default([1, 8])) %}
+{% set sc_fetch_phase = (semantic_chunks_fetch_phase | default(build_flavor != "serverless")) %}
+{% set sc_warmup = (warmup_iterations | default(100) | int) %}
+{% set sc_iterations = (iterations | default(500) | int) %}
+{% set sc_profile_iterations = (profile_iterations | default(100) | int) %}
+{% set sc_n = namespace(count=0) %}
+
+{% macro sep() %}{% if sc_n.count > 0 %},{% endif %}{% set sc_n.count = sc_n.count + 1 %}{% endmacro %}
+
+{% macro query_tasks(operation, tag, kind) %}
+{% for clients in sc_clients %}
+{{ sep() }}
+{
+  "name": "{{ operation }}-c{{ clients }}",
+  "operation": "{{ operation }}",
+  "clients": {{ clients | int }},
+  "warmup-iterations": {{ sc_warmup }},
+  "iterations": {{ sc_iterations }},
+  "tags": ["{{ tag }}", "{{ kind }}"]
+}
+{% endfor %}
+{% endmacro %}
+
+{% macro profile_task(operation, kind) %}
+{{ sep() }}
+{
+  "name": "{{ operation }}",
+  "operation": "{{ operation }}",
+  "clients": 1,
+  "warmup-iterations": {{ sc_warmup }},
+  "iterations": {{ sc_profile_iterations }},
+  "tags": ["esql-profile", "{{ kind }}"]
+}
+{% endmacro %}
+
+{% macro setup_task(name, operation, tag="setup") %}
+{{ sep() }}
+{
+  "name": "{{ name }}",
+  "operation": {{ operation | tojson }},
+  "tags": ["{{ tag }}"]
+}
+{% endmacro %}
+
+{% macro snapshot_repository_task() %}
+{{ setup_task("register-snapshot-repository", {
+  "operation-type": "create-snapshot-repository",
+  "repository": p_snapshot_repo_name,
+  "body": {"type": p_snapshot_repo_type, "settings": p_snapshot_repo_settings}
+}) }}
+{% endmacro %}
+
+{% macro delete_indices_task() %}
+{{ setup_task("delete-semantic-indices", {"operation-type": "delete-index", "index": sc_indices}) }}
+{% endmacro %}
+
+{
+  "name": "esql-semantic-chunks-snapshot",
+  "description": "Indexes the first 100,000 pages into a sparse (ELSER) and a dense (E5) semantic_text index, force merges them and snapshots them. Run once per repository.",
+  "default": false,
+  "schedule": [
+    {{ delete_indices_task() }}
+    {% for kind in sc_kinds %}
+    {{ setup_task("create-index-" ~ kind, "semantic-chunks-create-index-" ~ kind) }}
+    {{ setup_task("route-pipeline-" ~ kind, "semantic-chunks-route-pipeline-" ~ kind) }}
+    {% endfor %}
+    {{ setup_task("check-cluster-health", {
+      "operation-type": "cluster-health",
+      "index": sc_indices | join(","),
+      "request-params": {"wait_for_status": "green"},
+      "retry-until-success": true
+    }) }}
+    {% for kind in sc_kinds %}
+    {{ sep() }}
+    {
+      "name": "initial-documents-indexing-{{ kind }}",
+      "operation": "semantic-chunks-index-{{ kind }}",
+      "clients": {{ semantic_chunks_index_clients | default(4) | int }},
+      "tags": ["index"]
+    }
+    {% endfor %}
+    {{ setup_task("refresh-after-index", {"operation-type": "refresh", "index": "wiki-semantic-*", "request-timeout": 1000}, "index") }}
+    {{ setup_task("force-merge", {"operation-type": "force-merge", "index": "wiki-semantic-*", "max-num-segments": 1, "request-timeout": 7200}, "index") }}
+    {{ setup_task("wait-until-merges-finish-after-index", {
+      "operation-type": "index-stats",
+      "index": "wiki-semantic-*",
+      "condition": {"path": "_all.total.merges.current", "expected-value": 0},
+      "retry-until-success": true
+    }, "index") }}
+    {{ snapshot_repository_task() }}
+    {{ setup_task("delete-previous-snapshot", {
+      "operation-type": "raw-request",
+      "method": "DELETE",
+      "path": "/_snapshot/" ~ p_snapshot_repo_name ~ "/" ~ p_snapshot_name,
+      "ignore": [404]
+    }) }}
+    {{ setup_task("create-snapshot", {
+      "operation-type": "create-snapshot",
+      "repository": p_snapshot_repo_name,
+      "snapshot": p_snapshot_name,
+      "body": {"indices": sc_indices | join(","), "include_global_state": false},
+      "wait-for-completion": true,
+      "request-timeout": 7200
+    }) }}
+  ]
+},
+{% set sc_n.count = 0 %}
+{
+  "name": "esql-semantic-chunks",
+  "description": "Restores the esql-semantic-chunks-snapshot snapshot and compares TOP_SEMANTIC_CHUNKS with the semantic highlighter of the DSL. Needs a snapshot build, 3 data nodes and 1 ML node.",
+  "default": false,
+  "schedule": [
+    {{ snapshot_repository_task() }}
+    {{ delete_indices_task() }}
+    {{ setup_task("restore-snapshot", {
+      "operation-type": "restore-snapshot",
+      "repository": p_snapshot_repo_name,
+      "snapshot": p_snapshot_name,
+      "wait-for-completion": false,
+      "request-timeout": 7200,
+      "body": {"indices": sc_indices | join(","), "include_global_state": false}
+    }) }}
+    {{ setup_task("wait-for-snapshot-recovery", {"operation-type": "wait-for-recovery", "index": sc_indices | join(",")}) }}
+    {{ setup_task("check-cluster-health", {
+      "operation-type": "cluster-health",
+      "index": sc_indices | join(","),
+      "request-params": {"wait_for_status": "green", "wait_for_no_relocating_shards": "true"},
+      "retry-until-success": true
+    }) }}
+    {% for kind in sc_kinds %}
+    {% for size in sc_sizes %}
+    {{ query_tasks("semantic-dsl-plain-%s-n%d" % (kind, size), "query-dsl", kind) }}
+    {{ query_tasks("semantic-esql-plain-%s-n%d" % (kind, size), "esql", kind) }}
+    {% if sc_fetch_phase %}
+    {{ query_tasks("semantic-esql-fetch-plain-%s-n%d" % (kind, size), "esql", kind) }}
+    {% endif %}
+    {% for chunks in sc_chunks %}
+    {{ query_tasks("semantic-dsl-highlight-%s-n%d-k%d" % (kind, size, chunks), "query-dsl", kind) }}
+    {{ query_tasks("semantic-esql-chunks-%s-n%d-k%d" % (kind, size, chunks), "esql", kind) }}
+    {% if sc_fetch_phase %}
+    {{ query_tasks("semantic-esql-fetch-chunks-%s-n%d-k%d" % (kind, size, chunks), "esql", kind) }}
+    {% endif %}
+    {% endfor %}
+    {% endfor %}
+    {{ query_tasks("semantic-esql-implicit-plain-%s" % kind, "esql", kind) }}
+    {% for chunks in sc_chunks %}
+    {{ query_tasks("semantic-esql-implicit-chunks-%s-k%d" % (kind, chunks), "esql", kind) }}
+    {% endfor %}
+    {{ profile_task("semantic-esql-profile-plain-%s" % kind, kind) }}
+    {{ profile_task("semantic-esql-profile-chunks-%s" % kind, kind) }}
+    {{ profile_task("semantic-esql-profile-implicit-plain-%s" % kind, kind) }}
+    {{ profile_task("semantic-esql-profile-implicit-chunks-%s" % kind, kind) }}
+    {% if sc_fetch_phase %}
+    {{ profile_task("semantic-esql-profile-fetch-plain-%s" % kind, kind) }}
+    {{ profile_task("semantic-esql-profile-fetch-chunks-%s" % kind, kind) }}
+    {% endif %}
+    {% endfor %}
+  ]
+}

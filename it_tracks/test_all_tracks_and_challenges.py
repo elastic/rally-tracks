@@ -40,7 +40,11 @@ class TestTrackRepository:
     }
     # esql_unmapped_fields_{snapshot,frozen} register a snapshot repository (fs by default, gcs in benchmarks), which the
     # integration test cluster cannot do because it has no path.repo setting.
-    skip_challenges = {"esql": ["query-searchable-snapshot", "esql_unmapped_fields_snapshot", "esql_unmapped_fields_frozen"]}
+    # The wikipedia semantic challenges need an ML node, a snapshot repository and TOP_SEMANTIC_CHUNKS.
+    skip_challenges = {
+        "esql": ["query-searchable-snapshot", "esql_unmapped_fields_snapshot", "esql_unmapped_fields_frozen"],
+        "wikipedia": ["esql-semantic-chunks-snapshot", "esql-semantic-chunks"],
+    }
     snapshot_only_challenges = {"wikipedia": ["esql-full-text-functions"]}
 
     track_multiple_params = {"github_archive": {"data_stream": True}}

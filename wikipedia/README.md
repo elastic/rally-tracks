@@ -181,6 +181,59 @@ Initial ingest of the full corpus, wait for merges to settle, then run a single 
   - `esql_profiling_enabled` (default: true) : True to add separate profiling runs for ESQL operations.
   - `profile_iterations` (default: 100) - Number of profiling iterations that each client executes.
 
+### Challenges esql-semantic-chunks-snapshot and esql-semantic-chunks
+
+These challenges compare the ES|QL function `TOP_SEMANTIC_CHUNKS` with the `semantic` highlighter of the Query DSL. They need:
+
+- A snapshot build of Elasticsearch with `TOP_SEMANTIC_CHUNKS`. The `fetch_phase` pragma is also snapshot-only; set `semantic_chunks_fetch_phase: false` to leave out the fetch phase operations.
+- 3 data nodes and 1 ML node, with `.elser-2-elasticsearch` and `.multilingual-e5-small-elasticsearch` allocated on the ML node.
+- A snapshot repository that all data nodes can reach. The default `fs` repository needs `path.repo` to contain `wiki_semantic_snapshots`; for `gcs` or `s3` set `snapshot_repo_type` and `snapshot_repo_settings`.
+
+Run `esql-semantic-chunks-snapshot` once per repository. It indexes the first 100,000 documents into `wiki-semantic-sparse` (ELSER) and `wiki-semantic-dense` (E5), with `content` as `semantic_text` and 6 primary shards, and snapshots them. `esql-semantic-chunks` restores that snapshot, so every run uses the same indices.
+
+Each query runs on both indices, for N hits in {10, 100} and k chunks in {1, 5}, with 1 and 8 clients, using the texts of `queries.csv`:
+
+| Operation | Query |
+| :--- | :--- |
+| `semantic-dsl-highlight-*` | `semantic` query, `size: N`, `_source: false`, `track_total_hits: false`, `semantic` highlighter with `order: score` and `number_of_fragments: k` |
+| `semantic-dsl-plain-*` | the same without `highlight` |
+| `semantic-esql-chunks-*` | `FROM idx METADATA _id, _score \| WHERE MATCH(content, q) \| SORT _score DESC \| LIMIT N \| EVAL chunks = TOP_SEMANTIC_CHUNKS(content, q, {"num_chunks": k, "order": "score"}) \| KEEP _id, chunks` |
+| `semantic-esql-plain-*` | the same without the `EVAL`, ending in `KEEP _id` |
+| `semantic-esql-implicit-*` | the same two ES\|QL queries without `LIMIT`, so the implicit `LIMIT 1000` applies |
+| `semantic-esql-fetch-*` | the two ES\|QL queries with the `fetch_phase` pragma, which plans the fetch phase for every query that can use it |
+| `semantic-esql-profile-*` | one `esql-profile` operation per ES\|QL shape, for N = 100 and k = 5, on one client |
+
+The ES|QL queries keep `_id` so that they return the same payload as the DSL queries, which have `_source: false`.
+
+#### Reading the results
+
+The **added cost** of each side is its p50 with highlighting or the function minus its p50 without, for the same index, N, k and client count:
+
+- DSL: `semantic-dsl-highlight-*` p50 minus `semantic-dsl-plain-*` p50.
+- ES|QL: `semantic-esql-chunks-*` p50 minus `semantic-esql-plain-*` p50. The same holds for the `implicit` and `fetch` variants.
+
+Compare the added costs, not the absolute latencies: ES|QL can be slower than the DSL without this function. Every operation includes the inference call for the query text.
+
+Chunks per document are not an operation. Measure them once with this query (100 is the maximum of `num_chunks`):
+
+```esql
+FROM wiki-semantic-dense
+| LIMIT 1000
+| EVAL chunks = TOP_SEMANTIC_CHUNKS(content, "a", {"num_chunks": 100, "order": "none"})
+| STATS avg_chunks = AVG(MV_COUNT(chunks)), max_chunks = MAX(MV_COUNT(chunks))
+```
+
+For circuit breaker trips, compare `tripped` in `GET _nodes/stats/breaker` before and after the run.
+
+#### Parameters
+
+- `semantic_chunks_doc_count` (default: `100000`): documents to index. Must be a multiple of `semantic_chunks_bulk_size`.
+- `semantic_chunks_bulk_size` (default: `100`), `semantic_chunks_index_clients` (default: `4`) and `semantic_chunks_bulk_request_timeout` (default: `600` seconds): indexing, which is limited by the ML node.
+- `semantic_chunks_number_of_shards` (default: `6`) and `number_of_replicas` (default: `0`).
+- `semantic_chunks_query_seed` (default: `0`): seed for sampling queries, shared by every operation so paired operations run the same query sequence.
+- `semantic_chunks_clients` (default: `[1, 8]`) and `semantic_chunks_fetch_phase` (default: true unless serverless).
+- `snapshot_repo_name` (default: `wiki-semantic`), `snapshot_repo_type` (default: `fs`), `snapshot_repo_settings` (default: `{"location": "wiki_semantic_snapshots"}`) and `snapshot_name` (default: `wiki-semantic-100k`).
+- `warmup_iterations` (default: `100`), `iterations` (default: `500`) and `profile_iterations` (default: `100`): per client and operation, as in `esql-full-text-functions`.
 
 ### License
 

@@ -1,0 +1,90 @@
+{# Keep kinds, sizes and chunks in sync with challenges/esql-semantic-chunks.json. #}
+{% set sc_kinds = [("sparse", ".elser-2-elasticsearch"), ("dense", ".multilingual-e5-small-elasticsearch")] %}
+{% set sc_sizes = [10, 100] %}
+{% set sc_chunks = [1, 5] %}
+{% set sc_profile_size = 100 %}
+{% set sc_profile_chunks = 5 %}
+{% set sc_fetch_phase = (semantic_chunks_fetch_phase | default(build_flavor != "serverless")) %}
+{% set sc_n = namespace(count=0) %}
+
+{% macro sep() %}{% if sc_n.count > 0 %},{% endif %}{% set sc_n.count = sc_n.count + 1 %}{% endmacro %}
+
+{% macro query_op(name, kind, size, chunks, esql=false, profile=false, fetch_phase=false, implicit_limit=false) %}
+{{ sep() }}
+{
+  "name": "{{ name }}",
+  "operation-type": "{{ "esql-profile" if profile else ("esql" if esql else "search") }}",
+  "param-source": "{{ "esql-search" if esql else "query-search" }}",
+  "index": "wiki-semantic-{{ kind }}",
+  "query-type": "semantic",
+  "search-fields": "content",
+  "size": {{ size }},
+  "num-chunks": {{ chunks }},
+  "seed": {{ semantic_chunks_query_seed | default(0) | int }}
+  {%- if implicit_limit %},
+  "implicit-limit": true
+  {%- endif %}
+  {%- if fetch_phase %},
+  "fetch-phase": true
+  {%- endif %}
+  {%- if not profile %},
+  "detailed-results": true
+  {%- endif %}
+}
+{% endmacro %}
+
+{% for kind, inference_id in sc_kinds %}
+{{ sep() }}
+{
+  "name": "semantic-chunks-create-index-{{ kind }}",
+  "operation-type": "raw-request",
+  "method": "PUT",
+  "path": "/wiki-semantic-{{ kind }}",
+  "body": {% with semantic_inference_id = inference_id %}{% include "wikipedia-semantic-mapping.json" %}{% endwith %},
+  "include-in-reporting": false
+},
+{
+  "name": "semantic-chunks-route-pipeline-{{ kind }}",
+  "operation-type": "put-pipeline",
+  "id": "wiki-semantic-{{ kind }}-route",
+  "body": {
+    "description": "Route each document to the {{ kind }} index",
+    "processors": [{ "set": { "field": "_index", "value": "wiki-semantic-{{ kind }}" } }]
+  },
+  "include-in-reporting": false
+},
+{
+  "name": "semantic-chunks-index-{{ kind }}",
+  "operation-type": "bulk",
+  "bulk-size": {{ semantic_chunks_bulk_size | default(100) | int }},
+  "ingest-doc-count": {{ semantic_chunks_doc_count | default(100000) | int }},
+  "pipeline": "wiki-semantic-{{ kind }}-route",
+  "request-timeout": {{ semantic_chunks_bulk_request_timeout | default(600) | int }}
+}
+{% for size in sc_sizes %}
+{{ query_op("semantic-dsl-plain-%s-n%d" % (kind, size), kind, size, 0) }}
+{{ query_op("semantic-esql-plain-%s-n%d" % (kind, size), kind, size, 0, esql=true) }}
+{% if sc_fetch_phase %}
+{{ query_op("semantic-esql-fetch-plain-%s-n%d" % (kind, size), kind, size, 0, esql=true, fetch_phase=true) }}
+{% endif %}
+{% for chunks in sc_chunks %}
+{{ query_op("semantic-dsl-highlight-%s-n%d-k%d" % (kind, size, chunks), kind, size, chunks) }}
+{{ query_op("semantic-esql-chunks-%s-n%d-k%d" % (kind, size, chunks), kind, size, chunks, esql=true) }}
+{% if sc_fetch_phase %}
+{{ query_op("semantic-esql-fetch-chunks-%s-n%d-k%d" % (kind, size, chunks), kind, size, chunks, esql=true, fetch_phase=true) }}
+{% endif %}
+{% endfor %}
+{% endfor %}
+{{ query_op("semantic-esql-implicit-plain-%s" % kind, kind, 0, 0, esql=true, implicit_limit=true) }}
+{% for chunks in sc_chunks %}
+{{ query_op("semantic-esql-implicit-chunks-%s-k%d" % (kind, chunks), kind, 0, chunks, esql=true, implicit_limit=true) }}
+{% endfor %}
+{{ query_op("semantic-esql-profile-plain-%s" % kind, kind, sc_profile_size, 0, esql=true, profile=true) }}
+{{ query_op("semantic-esql-profile-chunks-%s" % kind, kind, sc_profile_size, sc_profile_chunks, esql=true, profile=true) }}
+{{ query_op("semantic-esql-profile-implicit-plain-%s" % kind, kind, 0, 0, esql=true, profile=true, implicit_limit=true) }}
+{{ query_op("semantic-esql-profile-implicit-chunks-%s" % kind, kind, 0, sc_profile_chunks, esql=true, profile=true, implicit_limit=true) }}
+{% if sc_fetch_phase %}
+{{ query_op("semantic-esql-profile-fetch-plain-%s" % kind, kind, sc_profile_size, 0, esql=true, profile=true, fetch_phase=true) }}
+{{ query_op("semantic-esql-profile-fetch-chunks-%s" % kind, kind, sc_profile_size, sc_profile_chunks, esql=true, profile=true, fetch_phase=true) }}
+{% endif %}
+{% endfor %}

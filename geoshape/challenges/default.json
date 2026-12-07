@@ -423,8 +423,8 @@
         },
         {
           "operation": "st-envelope-count-esql",
-          "warmup-iterations": 5,
-          "iterations": 5,
+          "warmup-iterations": 1,
+          "iterations": 3,
           "tags": ["esql", "st_envelope"]
         },
         {
@@ -435,9 +435,33 @@
         },
         {
           "operation": "st-simplify-count-esql",
-          "warmup-iterations": 5,
-          "iterations": 5,
+          "warmup-iterations": 1,
+          "iterations": 3,
           "tags": ["esql", "st_simplify"]
+        },
+        {
+          "operation": "st-simplifypreservetopology-esql",
+          "warmup-iterations": 100,
+          "iterations": 50,
+          "tags": ["esql", "st_simplifypreservetopology"]
+        },
+        {
+          "operation": "st-simplifypreservetopology-count-esql",
+          "warmup-iterations": 1,
+          "iterations": 3,
+          "tags": ["esql", "st_simplifypreservetopology"]
+        },
+        {
+          "operation": "st-buffer-esql",
+          "warmup-iterations": 100,
+          "iterations": 50,
+          "tags": ["esql", "st_buffer"]
+        },
+        {
+          "operation": "st-buffer-count-esql",
+          "warmup-iterations": 1,
+          "iterations": 3,
+          "tags": ["esql", "st_buffer"]
         },
         {
           "operation": "st-geometrytype-esql",

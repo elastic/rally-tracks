@@ -695,7 +695,8 @@
     {
       "name": "st-envelope-count-esql",
       "operation-type": "esql",
-      "query": "FROM osm* | WHERE ST_Intersects(shape, TO_GEOSHAPE(\"POLYGON ((-0.7 51.2, -0.4 51.2, -0.4 51.3, -0.7 51.3, -0.7 51.2))\")) | EVAL env = ST_ENVELOPE(shape), points = ST_NPOINTS(env) | WHERE points > 0 | STATS count = COUNT(size) BY points"
+      "query": "FROM osm* | EVAL env = ST_ENVELOPE(shape), points = ST_NPOINTS(env) | WHERE points > 0 | STATS count = COUNT(size) BY points",
+      "request-timeout": 3600
     },
     {
       "name": "st-simplify-esql",
@@ -705,7 +706,30 @@
     {
       "name": "st-simplify-count-esql",
       "operation-type": "esql",
-      "query": "FROM osm* | WHERE ST_Intersects(shape, TO_GEOSHAPE(\"POLYGON ((-0.7 51.2, -0.4 51.2, -0.4 51.3, -0.7 51.3, -0.7 51.2))\")) | EVAL simplified = ST_SIMPLIFY(shape, 0.01), points = ST_NPOINTS(simplified) | WHERE points > 0 | STATS count = COUNT(size) BY points"
+      "query": "FROM osm* | EVAL simplified = ST_SIMPLIFY(shape, 0.01), points = ST_NPOINTS(simplified) | WHERE points > 0 | STATS count = COUNT(size) BY points",
+      "request-timeout": 3600
+    },
+    {
+      "name": "st-simplifypreservetopology-esql",
+      "operation-type": "esql",
+      "query": "FROM osm* | EVAL simplified = ST_SIMPLIFYPRESERVETOPOLOGY(shape, 0.01) | KEEP simplified | LIMIT 10"
+    },
+    {
+      "name": "st-simplifypreservetopology-count-esql",
+      "operation-type": "esql",
+      "query": "FROM osm* | SAMPLE 0.1 | EVAL simplified = ST_SIMPLIFYPRESERVETOPOLOGY(shape, 0.01), points = ST_NPOINTS(simplified) | WHERE points > 0 | STATS count = COUNT(size) BY points",
+      "request-timeout": 3600
+    },
+    {
+      "name": "st-buffer-esql",
+      "operation-type": "esql",
+      "query": "FROM osm* | EVAL buffered = ST_BUFFER(shape, 0.001) | KEEP buffered | LIMIT 10"
+    },
+    {
+      "name": "st-buffer-count-esql",
+      "operation-type": "esql",
+      "query": "FROM osm* | SAMPLE 0.01 | EVAL buffered = ST_BUFFER(shape, 0.001), points = ST_NPOINTS(buffered) | WHERE points > 0 | STATS count = COUNT(size) BY points",
+      "request-timeout": 3600
     },
     {
       "name": "st-geometrytype-esql",

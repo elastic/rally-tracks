@@ -91,7 +91,8 @@ That understates recall and makes it noisy from run to run.
 
 For this reason, recall in this track is **tie-aware**:
 
-* `avg_recall` / `min_recall`: the best overlap of the returned hits with any valid top k. Ground-truth
+* `avg_recall` / `min_recall`: the best overlap of the returned hits with any valid top k, as a fraction of k
+  (`avg_recall` over all queries, `min_recall` for the worst query). Ground-truth
   neighbors tied with the k-th one (within `tie-epsilon`, default `1e-6`) are interchangeable, so a query scores
   the returned neighbors that are closer than the tie plus the returned tied neighbors, at most as many as the
   slots left after the closer neighbors. Returning an extra tied neighbor therefore does not make up for a missed
@@ -191,6 +192,7 @@ This track accepts the following parameters with `--track-params`:
   ground truth file matches the indexed documents (see above).
 * `recall_ground_truth_file` (default: the file for the indexed corpus, see above): the ground truth file in the
   track directory that the recall operations read. Setting it also enables recall when no default file matches.
+  A custom file is not downloaded: put it in the track directory.
 * `recall_num_queries` (default: all 10,000): limits the number of recall queries.
 * `recall_scores_reliable` (default: decided from the mapping and `oversample_rescore`): whether truncated ties
   are resolved with scores.

@@ -18,6 +18,10 @@
 import importlib.util
 import json
 import pathlib
+import random
+import shutil
+import sys
+import tarfile
 
 import jinja2
 import pytest
@@ -133,7 +137,7 @@ class TestRenderedOperations:
         for dataset, expected in track_module.GROUND_TRUTH_FILES.items():
             recall = next(o for o in render_operations(dataset=dataset) if o["name"] == "knn-recall-10-30")
             assert recall["ground-truth-file"] == expected
-            assert (TRACK_DIR / expected).is_file()
+            assert expected in track_module.HOSTED_FILE_SIZES
         recall = next(
             o for o in render_operations(dataset="1m", recall_ground_truth_file="custom.json.bz2") if o["name"] == "knn-recall-10-30"
         )
@@ -337,37 +341,50 @@ class FakeEs:
         return {"hits": {"hits": result}}
 
 
-def _load_ground_truth(n):
+def _write_ground_truth(path, num_plain=10, num_duplicates=10):
+    """
+    Writes a ground truth file with queries whose neighbors all have distinct distances, and queries whose 100
+    listed neighbors are exact duplicates of each other, so their tie at rank k is truncated.
+    """
     import bz2
 
     gt = {}
-    with bz2.open(TRACK_DIR / "queries-recall.json.bz2", "rt") as f:
-        for line in f:
-            q = json.loads(line)
-            gt[tuple(q["emb"][:8])] = q["ids"]
-            if len(gt) >= n:
-                break
+    with bz2.open(path, "wt") as f:
+        for query_id in range(num_plain + num_duplicates):
+            emb = [float(query_id)] + [0.0] * 7
+            if query_id < num_plain:
+                ids = [[query_id * 1000 + j, 0.001 + 0.01 * j] for j in range(track_module.MAX_RECALL_K)]
+            else:
+                ids = [[query_id * 1000 + j, 0.2] for j in range(track_module.MAX_RECALL_K)]
+            f.write(json.dumps({"query_id": query_id, "emb": emb, "ids": ids}) + "\n")
+            gt[tuple(emb)] = ids
     return gt
 
 
 @pytest.mark.asyncio
 class TestKnnRecallRunner:
-    PARAMS = {"index": "laion", "cache": False, "k": 10, "num_candidates": 20, "oversample_rescore": None, "num_queries": 2000}
+    PARAMS = {"index": "laion", "cache": False, "k": 10, "num_candidates": 20, "oversample_rescore": None}
+
+    @pytest.fixture(autouse=True)
+    def _ground_truth(self, tmp_path):
+        self.ground_truth_file = str(tmp_path / "queries-recall.json.bz2")
+        self.ground_truth = _write_ground_truth(self.ground_truth_file)
 
     async def _run(self, **fake_kwargs):
-        es = FakeEs(_load_ground_truth(2000), **fake_kwargs)
-        return await track_module.KnnRecallRunner()(es, dict(self.PARAMS))
+        es = FakeEs(self.ground_truth, **fake_kwargs)
+        return await track_module.KnnRecallRunner()(es, dict(self.PARAMS, ground_truth_file=self.ground_truth_file))
 
     async def test_perfect_results(self):
         result = await self._run(index_options={"type": "bbq_hnsw", "rescore_vector": {"oversample": 3.0}})
         assert result["avg_recall"] == 1.0
-        assert result["num_queries"] == 2000
+        assert result["min_recall"] == 1.0
+        assert result["num_queries"] == 20
         assert result["scores_reliable"] is True
         assert result["queries_with_unresolved_truncated_ties"] == 0
 
     async def test_unlisted_ties_resolved_with_reliable_scores(self):
         result = await self._run(index_options={"type": "bbq_hnsw", "rescore_vector": {"oversample": 3.0}}, replace_listed_ties=True)
-        assert result["queries_with_truncated_ties"] > 0
+        assert result["queries_with_truncated_ties"] == 10
         assert result["avg_recall"] == 1.0
         assert result["queries_with_unresolved_truncated_ties"] == 0
 
@@ -375,6 +392,8 @@ class TestKnnRecallRunner:
         result = await self._run(index_options={"type": "int8_hnsw"}, replace_listed_ties=True)
         assert result["scores_reliable"] is False
         assert result["avg_recall"] < 1.0
+        # a truncated query keeps one listed tied hit (the anchor) out of k = 10
+        assert result["min_recall"] == pytest.approx(0.1)
         assert result["queries_with_unresolved_truncated_ties"] == result["queries_with_truncated_ties"] > 0
 
     async def test_unlisted_ties_are_lower_bound_with_bfloat16(self):
@@ -390,7 +409,49 @@ class _FakeTrack:
     indices = []
 
 
+@pytest.fixture
+def local_query_files(tmp_path, monkeypatch):
+    """Points the param sources at small query and ground truth files instead of the downloaded ones."""
+    import bz2
+
+    queries = tmp_path / "queries.json.bz2"
+    with bz2.open(queries, "wt") as f:
+        for i in range(8):
+            f.write(json.dumps([i] * 768) + "\n")
+    ground_truth = tmp_path / "queries-recall.json.bz2"
+    _write_ground_truth(ground_truth, num_plain=1, num_duplicates=0)
+    # os.path.join(track_dir, absolute_path) returns the absolute path
+    monkeypatch.setattr(track_module, "QUERIES_FILENAME", str(queries))
+    monkeypatch.setattr(track_module, "QUERIES_RECALL_FILENAME", str(ground_truth))
+
+
+@pytest.mark.usefixtures("local_query_files")
 class TestKnnParamSource:
+    def test_sources_share_one_decode_and_shuffle_independently(self, monkeypatch):
+        from unittest.mock import Mock
+
+        open_queries = Mock(wraps=track_module.bz2.open)
+        monkeypatch.setattr(track_module.bz2, "open", open_queries)
+        first, second = (track_module.KnnParamSource(_FakeTrack(), {"seed": seed}) for seed in (1, 2))
+        open_queries.assert_not_called()
+
+        def next_id(source):
+            return source.params()["body"]["knn"]["query_vector"][0]
+
+        first.partition(0, 1)
+        open_queries.assert_called_once()
+        first_ids = [next_id(first)]
+        second.partition(0, 2)
+        second_ids = [next_id(second)]
+        second.partition(1, 2)
+        first_ids.extend(next_id(first) for _ in range(8))
+        second_ids.extend(next_id(second) for _ in range(8))
+        for seed, ids in [(1, first_ids), (2, second_ids)]:
+            expected = list(range(8))
+            random.Random(seed).shuffle(expected)
+            assert ids == expected + expected[:1]
+        open_queries.assert_called_once()
+
     def test_size_is_in_body(self):
         # Rally's search runner only sends the body (and results-per-page), not a top-level size
         params = track_module.KnnParamSource(_FakeTrack(), {"k": 100, "num-candidates": 300}).params()
@@ -399,6 +460,7 @@ class TestKnnParamSource:
         assert "size" not in params
 
 
+@pytest.mark.usefixtures("local_query_files")
 class TestKnnRecallParamSource:
     def test_defaults(self):
         params = track_module.KnnRecallParamSource(_FakeTrack(), {"k": 100}).params()
@@ -411,3 +473,151 @@ class TestKnnRecallParamSource:
     def test_rejects_missing_ground_truth_file(self):
         with pytest.raises(ValueError, match="not found"):
             track_module.KnnRecallParamSource(_FakeTrack(), {"ground-truth-file": "queries-recall-bogus.json.bz2"})
+
+
+class _FakeOperation:
+    def __init__(self, params):
+        self.params = params
+
+
+class _FakeTask:
+    def __init__(self, params):
+        self.operation = _FakeOperation(params)
+
+    def __iter__(self):
+        return iter([self])
+
+
+class _FakeChallenge:
+    def __init__(self, schedule):
+        self.schedule = schedule
+
+
+class _FakeScheduledTrack:
+    def __init__(self, *operation_params):
+        self.selected_challenge_or_default = _FakeChallenge([_FakeTask(p) for p in operation_params])
+
+
+class _RecordingDownloader:
+    def __init__(self):
+        self.downloads = []
+
+    def download(self, base_url, target_path, size_in_bytes=None):
+        self.downloads.append((base_url, pathlib.Path(target_path).name, size_in_bytes))
+        pathlib.Path(target_path).write_bytes(b"x" * size_in_bytes)
+
+
+class TestQueriesDownloader:
+    def test_required_files_follow_recall_operations(self):
+        recall_1m = {"ground-truth-file": track_module.GROUND_TRUTH_FILES["1m"]}
+        track = _FakeScheduledTrack({"k": 10}, recall_1m, recall_1m, {"ground-truth-file": "custom.json.bz2"})
+        assert track_module.required_query_files(track) == [track_module.QUERIES_FILENAME, track_module.GROUND_TRUTH_FILES["1m"]]
+
+    def test_every_ground_truth_file_is_hosted(self):
+        assert set(track_module.GROUND_TRUTH_FILES.values()) <= set(track_module.HOSTED_FILE_SIZES)
+        assert track_module.QUERIES_FILENAME in track_module.HOSTED_FILE_SIZES
+
+    def test_downloads_missing_and_incomplete_files_only(self, tmp_path):
+        queries_size = track_module.HOSTED_FILE_SIZES[track_module.QUERIES_FILENAME]
+        (tmp_path / track_module.QUERIES_FILENAME).write_bytes(b"x" * queries_size)
+        (tmp_path / "queries-recall-1m.json.bz2").write_bytes(b"partial")
+        processor = track_module.QueriesDownloader(track_dir=str(tmp_path))
+        processor.downloader = _RecordingDownloader()
+        track = _FakeScheduledTrack({"ground-truth-file": "queries-recall-1m.json.bz2"})
+
+        assert list(processor.on_prepare_track(track, data_root_dir=None)) == []
+        assert processor.downloader.downloads == [
+            (track_module.QUERIES_BASE_URL, "queries-recall-1m.json.bz2", track_module.HOSTED_FILE_SIZES["queries-recall-1m.json.bz2"])
+        ]
+
+        # a second preparation finds everything in place
+        processor.downloader = _RecordingDownloader()
+        processor.on_prepare_track(track, data_root_dir=None)
+        assert processor.downloader.downloads == []
+
+    def test_registered_before_default_preparator(self):
+        loader = pytest.importorskip("esrally.track.loader")
+
+        class Registry:
+            def __init__(self):
+                self.processors = []
+
+            def register_track_processor(self, processor):
+                self.processors.append(processor)
+
+            def register_param_source(self, name, source):
+                pass
+
+            def register_runner(self, name, runner, async_runner=False):
+                pass
+
+        registry = Registry()
+        track_module.register(registry)
+        assert [type(p) for p in registry.processors] == [track_module.QueriesDownloader, loader.DefaultTrackPreparator]
+
+
+@pytest.mark.parametrize("include_recall", [True, False])
+def test_offline_archive_includes_scheduled_query_files(tmp_path, monkeypatch, include_recall):
+    from esrally.utils import net
+
+    packager = _load_packager()
+    monkeypatch.setattr(packager, "__file__", str(tmp_path / "download.py"))
+    monkeypatch.setenv("RALLY_HOME", str(tmp_path))
+    track_path = pathlib.Path(".rally/benchmarks/tracks/default") / TRACK_DIR.name
+    shutil.copytree(TRACK_DIR, tmp_path / track_path, ignore=shutil.ignore_patterns("*.bz2", "__pycache__"))
+
+    # Keep the archive small while exercising Rally's real download and cache-size checks.
+    with (tmp_path / track_path / "track.py").open("a") as plugin:
+        plugin.write("\nHOSTED_FILE_SIZES = dict.fromkeys(HOSTED_FILE_SIZES, 1)\n")
+
+    downloads = []
+
+    def download_fixture(url, path, expected_size_in_bytes=None, progress_indicator=None):
+        downloads.append(url.rsplit("/", 1)[1])
+        pathlib.Path(path).write_bytes(b"x")
+
+    monkeypatch.setattr(net, "download", download_fixture)
+    params = {"dataset": "1m", "include_recall": include_recall}
+    monkeypatch.setattr(sys, "argv", ["download.py", TRACK_DIR.name, "--track-params", json.dumps(params)])
+    packager.main()
+
+    corpus = "laion-1b-documents_base64-1m.json.zst"
+    queries = {"queries.json.bz2"}
+    if include_recall:
+        queries.add("queries-recall-1m.json.bz2")
+    assert sorted(downloads) == sorted(queries | {corpus})
+    with tarfile.open(tmp_path / f"rally-track-data-{TRACK_DIR.name}.tar") as archive:
+        for name in queries:
+            assert archive.extractfile(str(track_path / name)).read() == b"x"
+        assert archive.extractfile(f".rally/benchmarks/data/laion-1m/{corpus}").read() == b"x"
+
+
+def _load_packager():
+    spec = importlib.util.spec_from_file_location("download", TRACK_DIR.parent / "download.py")
+    packager = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(packager)
+    return packager
+
+
+class TestOfflineFilesHook:
+    MINIMAL_TRACK = {"version": 2, "schedule": []}
+
+    def test_track_without_hook_is_not_loaded(self, tmp_path):
+        track_dir = tmp_path / "track_without_hook"
+        track_dir.mkdir()
+        (track_dir / "track.py").write_text("raise RuntimeError('must not be loaded')\n")
+        _load_packager().prepare_track_files(track_dir, self.MINIMAL_TRACK, {}, no_cache=False)
+
+    def test_hook_runs_with_relative_imports(self, tmp_path):
+        track_dir = tmp_path / "track_with_offline_hook"
+        track_dir.mkdir()
+        (track_dir / "helper.py").write_text("FILE_NAME = 'extra.txt'\n")
+        (track_dir / "track.py").write_text(
+            "import os\n"
+            "from .helper import FILE_NAME\n\n\n"
+            "def prepare_offline_files(track, downloader, force_download=False):\n"
+            "    with open(os.path.join(os.path.dirname(__file__), FILE_NAME), 'w') as f:\n"
+            "        f.write(f'{track.name} {force_download} {downloader.offline}')\n"
+        )
+        _load_packager().prepare_track_files(track_dir, self.MINIMAL_TRACK, {}, no_cache=True)
+        assert (track_dir / "extra.txt").read_text() == "track_with_offline_hook True False"

@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import random
+from functools import lru_cache
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -16,6 +17,18 @@ GROUND_TRUTH_FILES = {
     "100m": "queries-recall-100m.json.bz2",
     "10m": "queries-recall-10m.json.bz2",
     "1m": "queries-recall-1m.json.bz2",
+}
+
+# The query and ground truth files are not tracked in git: QueriesDownloader fetches the ones a challenge needs
+# into the track directory at prepare time.
+QUERIES_BASE_URL = "https://rally-tracks.elastic.co/laion-1b"
+# Sizes of the hosted files, used to detect incomplete or outdated local copies.
+HOSTED_FILE_SIZES = {
+    QUERIES_FILENAME: 31542564,
+    QUERIES_RECALL_FILENAME: 40871347,
+    "queries-recall-100m.json.bz2": 44714616,
+    "queries-recall-10m.json.bz2": 44362580,
+    "queries-recall-1m.json.bz2": 43927259,
 }
 
 # Number of neighbors listed per query in the ground truth files; recall can only be measured up to this k.
@@ -131,6 +144,12 @@ def scores_from_stored_vectors(index_options: dict, query_oversample: Optional[f
     return mapping_oversample > 0
 
 
+@lru_cache(maxsize=1)
+def _load_query_vectors(path):
+    with bz2.open(path, "r") as queries_file:
+        return tuple(json.loads(line) for line in queries_file)
+
+
 class KnnParamSource:
     def __init__(self, track, params, **kwargs):
         if len(track.indices) == 1:
@@ -140,20 +159,21 @@ class KnnParamSource:
 
         self._index_name = params.get("index", default_index)
         self._params = params
-        self._queries = []
-        self._seed = params.get("seed")
-
-        cwd = os.path.dirname(__file__)
-        with bz2.open(os.path.join(cwd, QUERIES_FILENAME), "r") as queries_file:
-            for vector_query in queries_file:
-                self._queries.append(json.loads(vector_query))
-        random.Random(self._seed).shuffle(self._queries)
-
+        self._queries = None
         self._iters = 0
-        self._max_iters = len(self._queries)
         self.infinite = True
 
+    def _get_queries(self):
+        if self._queries is None:
+            path = os.path.join(os.path.dirname(__file__), QUERIES_FILENAME)
+            queries = list(_load_query_vectors(path))
+            random.Random(self._params.get("seed")).shuffle(queries)
+            self._queries = queries
+        return self._queries
+
     def partition(self, partition_index, total_partitions):
+        # Rally partitions sources on the worker before starting the timed search task.
+        self._get_queries()
         return self
 
     def params(self):
@@ -161,7 +181,8 @@ class KnnParamSource:
         num_candidates = self._params.get("num-candidates", max(k, 10) * 2)
         oversample_rescore = self._params.get("oversample-rescore")
 
-        query_vec = self._queries[self._iters]
+        queries = self._get_queries()
+        query_vec = queries[self._iters]
         result = {
             "index": self._index_name,
             "cache": self._params.get("cache", False),
@@ -174,7 +195,7 @@ class KnnParamSource:
         }
 
         self._iters += 1
-        if self._iters >= self._max_iters:
+        if self._iters >= len(queries):
             self._iters = 0
         return result
 
@@ -271,7 +292,9 @@ class KnnRecallRunner:
                 truncated_queries += int(truncated)
                 if truncated and not resolved:
                     unresolved_query_ids.append(query.get("query_id", query_count))
-                min_recall = matches if min_recall is None else min(min_recall, matches)
+                if effective_k > 0:
+                    query_recall = matches / effective_k
+                    min_recall = query_recall if min_recall is None else min(min_recall, query_recall)
                 query_count += 1
 
         if exact_total <= 0:
@@ -280,6 +303,7 @@ class KnnRecallRunner:
         result = {
             # tie-aware, see compute_query_recall
             "avg_recall": recall_total / exact_total,
+            # lowest per-query recall (matches / k), on the same scale as avg_recall
             "min_recall": min_recall,
             "k": k,
             "num_candidates": num_candidates,
@@ -300,7 +324,66 @@ class KnnRecallRunner:
         return "knn-recall"
 
 
+def required_query_files(track):
+    """
+    Returns the hosted files that the selected challenge needs: the queries and the ground truth files that its
+    recall operations read. A ground truth file that is not hosted (a custom ``recall_ground_truth_file``) must
+    be put in the track directory by the user.
+    """
+    files = [QUERIES_FILENAME]
+    for task in track.selected_challenge_or_default.schedule:
+        for sub_task in task:
+            ground_truth_file = sub_task.operation.params.get("ground-truth-file")
+            if ground_truth_file in HOSTED_FILE_SIZES and ground_truth_file not in files:
+                files.append(ground_truth_file)
+    return files
+
+
+class QueriesDownloader:
+    """
+    Downloads the query and ground truth files into the track directory at prepare time, unless they are
+    already there with the expected size.
+
+    It must run before Rally's ``DefaultTrackPreparator``, which instantiates the param sources (and these read
+    the files) to find the corpora to download.
+    """
+
+    def __init__(self, track_dir=None, force_download=False):
+        self.track_dir = track_dir or os.path.dirname(os.path.abspath(__file__))
+        self.force_download = force_download
+        # injected by Rally; it honors offline mode, checks the size and writes the file atomically
+        self.downloader = None
+
+    def on_after_load_track(self, track):
+        pass
+
+    def on_prepare_track(self, track, data_root_dir):
+        for file_name in required_query_files(track):
+            path = os.path.join(self.track_dir, file_name)
+            expected_size = HOSTED_FILE_SIZES[file_name]
+            if not self.force_download and os.path.isfile(path) and os.path.getsize(path) == expected_size:
+                logger.info("Queries file [%s] is already available.", path)
+                continue
+            self.downloader.download(QUERIES_BASE_URL, path, expected_size)
+        return []
+
+
+def prepare_offline_files(track, downloader, force_download=False):
+    """
+    Called by download.py when it builds an offline archive: downloads the query and ground truth files that the
+    selected schedule needs into the track directory, which the archive includes.
+    """
+    processor = QueriesDownloader(force_download=force_download)
+    processor.downloader = downloader
+    processor.on_prepare_track(track, data_root_dir=None)
+
+
 def register(registry):
+    from esrally.track import loader
+
+    # registering a track processor replaces Rally's default one, so it is registered again, after the downloader
+    registry.register_track_processor(QueriesDownloader())
+    registry.register_track_processor(loader.DefaultTrackPreparator())
     registry.register_param_source("knn-param-source", KnnParamSource)
     registry.register_param_source("knn-recall-param-source", KnnRecallParamSource)
     registry.register_runner("knn-recall", KnnRecallRunner(), async_runner=True)

@@ -89,21 +89,158 @@
       "operation": "discovery-search-request-size-100",
       "clients": 1,
       "warmup-iterations": 0,
-      "iterations": 50
+      "iterations": 100
     },
     {
       "operation": "discovery-search-request-size-500",
       "clients": 1,
       "warmup-iterations": 0,
-      "iterations": 50
+      "iterations": 100
     },
 
     {
       "operation": "discovery-search-request-size-1000",
       "clients": 1,
       "warmup-iterations": 0,
+      "iterations": 100
+    },
+    {
+      "operation": "discovery-search-sorted-by-host-top10",
+      "clients": 1,
+      "warmup-iterations": 10,
       "iterations": 50
     },
+    {
+      "operation": "discovery-search-sorted-by-host-ts-top50",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50
+    },
+    {
+      "operation": "discovery-search-errors-sorted-by-host-top20",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50
+    },
+    {
+      "operation": "discovery-search-sorted-by-host-search-after",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50
+    },
+    {
+      "operation": "discovery-search-sorted-by-host-ts-search-after",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50
+    },
+{%- if p_include_string_skipper_queries and p_mapping == "mapped" %}
+    {
+      "operation": "string-sorted-term",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["string-skipper", "sorted"]
+    },
+    {
+      "operation": "string-sorted-terms-disjoint",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["string-skipper", "sorted"]
+    },
+    {
+      "operation": "string-sorted-range",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["string-skipper", "sorted"]
+    },
+    {
+      "operation": "string-sorted-wildcard",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["string-skipper", "sorted"]
+    },
+    {
+      "operation": "string-dict-term",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["string-skipper", "clustered-dict"]
+    },
+    {
+      "operation": "string-dict-terms-contiguous",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["string-skipper", "clustered-dict"]
+    },
+    {
+      "operation": "string-dict-terms-disjoint",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["string-skipper", "clustered-dict"]
+    },
+    {
+      "operation": "string-dict-range",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["string-skipper", "clustered-dict"]
+    },
+    {
+      "operation": "string-plain-term",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["string-skipper", "clustered-plain"]
+    },
+    {
+      "operation": "string-plain-terms-disjoint",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["string-skipper", "clustered-plain"]
+    },
+    {
+      "operation": "string-plain-contains-long",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["string-skipper", "plain-decode"]
+    },
+    {
+      "operation": "string-unclustered-term",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["string-skipper", "control"]
+    },
+    {
+      "operation": "string-sorted-range-default-threshold",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["string-skipper", "default-threshold", "sorted"]
+    },
+    {
+      "operation": "string-dict-terms-disjoint-default-threshold",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["string-skipper", "default-threshold", "clustered-dict"]
+    },
+    {
+      "operation": "string-plain-terms-disjoint-default-threshold",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["string-skipper", "default-threshold", "clustered-plain"]
+    },
+{%- endif %}
     {
       "name": "logging-queries",
       "parallel": {
@@ -118,7 +255,8 @@
                 "param-source": "workflow-selector",
                 "workflow": {{workflow | tojson }},
                 "task-offset": {{ loop.index }},
-                "request-params": {{ p_query_request_params | tojson(indent=2) }}
+                "request-params": {{ p_query_request_params | tojson(indent=2) }},
+                "clear-blob-cache": {{ p_clear_blob_cache | tojson }}
               },
               "think-time-interval": {{ p_user_think_time }},
               "workflow-interval": {{ p_user_workflow_time }},
@@ -240,6 +378,13 @@
       "warmup-iterations": 5,
       "iterations": 20,
       "tags": ["esql", "dissect"]
+    },
+    {
+      "operation": "esql_sort_by_host",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["esql"]
     },
     {
       "operation": "term_query_with_matches",

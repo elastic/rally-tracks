@@ -3,11 +3,14 @@ import csv
 import json
 import logging
 import os
+import random
+import re
 import statistics
 from collections import defaultdict
 from typing import Any, Dict, List
 
 from esrally.driver import runner
+from esrally.track.params import BulkIndexParamSource
 
 logger = logging.getLogger(__name__)
 
@@ -87,14 +90,35 @@ class KnnParamSource:
         self._cache = params.get("cache", False)
         self._params = params
         self._queries = []
+        self._random_query = params.get("random-query", False)
+        self._dims = params.get("dims")
+        self._seed = params.get("seed")
 
-        cwd = os.path.dirname(__file__)
-        with bz2.open(os.path.join(cwd, QUERIES_FILENAME), "r") as queries_file:
-            for vector_query in queries_file:
-                self._queries.append(json.loads(vector_query))
+        if self._random_query:
+            if self._dims is None:
+                raise ValueError("'dims' parameter is required when 'random-query' is enabled")
+            if not isinstance(self._dims, int) or self._dims <= 0:
+                raise ValueError(f"'dims' must be a positive integer, got [{self._dims}]")
+            self._maxIters = 1
+        else:
+            cwd = os.path.dirname(__file__)
+            with bz2.open(os.path.join(cwd, QUERIES_FILENAME), "r") as queries_file:
+                for vector_query in queries_file:
+                    self._queries.append(json.loads(vector_query))
+
+            # Shuffle the queries. _seed can be None
+            random.Random(self._seed).shuffle(self._queries)
+            self._maxIters = len(self._queries)
+
         self._iters = 0
-        self._maxIters = len(self._queries)
         self.infinite = True
+
+    def _random_normalized_vector(self, dims):
+        import numpy as np
+
+        v = np.random.normal(size=dims)
+        v /= np.linalg.norm(v)
+        return v.tolist()
 
     def partition(self, partition_index, total_partitions):
         return self
@@ -103,15 +127,23 @@ class KnnParamSource:
         top_k = self._params.get("k", 10)
         visit_percentage = self._params.get("visit-percentage")
         num_candidates = self._params.get("num-candidates", 50)
-        query_vec = self._queries[self._iters]
+
+        if self._random_query:
+            query_vec = self._random_normalized_vector(self._dims)
+        else:
+            query_vec = self._queries[self._iters]
+
         if visit_percentage is None:
             knn_query = {"field": "emb", "query_vector": query_vec, "k": top_k, "num_candidates": num_candidates}
         else:
             knn_query = {"field": "emb", "query_vector": query_vec, "k": top_k, "visit_percentage": visit_percentage}
+
         if self._params.get("oversample-rescore", -1) >= 0:
             knn_query["rescore_vector"] = {"oversample": self._params.get("oversample-rescore")}
+
         if "filter" in self._params:
             knn_query["filter"] = self._params["filter"]
+
         result = {
             "index": self._index_name,
             "cache": self._params.get("cache", False),
@@ -174,6 +206,7 @@ class KnnRecallRunner:
             queries_recall = QUERIES_RECALL_10M_FILENAME
         else:
             queries_recall = QUERIES_RECALL_FILENAME
+        logger.info(f"recall_doc_set={recall_doc_set!r} (type={type(recall_doc_set).__name__}), using recall file: {queries_recall}")
 
         with bz2.open(os.path.join(cwd, queries_recall), "r") as queries_file:
             for line in queries_file:
@@ -262,7 +295,7 @@ class HybridParamSource:
 
     def params(self):
         top_k = self._params.get("k", 10)
-        num_candidates = self._params.get("num-candidates", top_k * 1.5)
+        num_candidates = self._params.get("num-candidates", int(top_k * 1.5))
 
         query = self._queries[self._iters]
         self._iters += 1
@@ -360,9 +393,157 @@ class EsqlHybridParamSource:
         return {"query": hybrid_query, "body": {"params": params}}
 
 
+class BulkCopyDocIdParamSource:
+    # Wraps Rally's standard bulk param source so each bulk action line carries
+    # _id=<docid> taken from the doc itself. The corpus is not rewritten — the
+    # docid field is read from the JSON doc body and merged into the action
+    # line that Rally already emits. This makes re-ingesting the same corpus
+    # an actual update of existing docs rather than appending new ones under
+    # fresh auto-generated _ids.
+
+    _DOCID_RE = re.compile(rb'"docid"\s*:\s*"([^"]+)"')
+
+    def __init__(self, track, params, **kwargs):
+        self._inner = BulkIndexParamSource(track, params, **kwargs)
+        self.infinite = self._inner.infinite
+
+    def partition(self, partition_index, total_partitions):
+        return _DocIdRewritingPartition(self._inner.partition(partition_index, total_partitions), self._DOCID_RE)
+
+
+class _DocIdRewritingPartition:
+    def __init__(self, inner, docid_re):
+        self._inner = inner
+        self._docid_re = docid_re
+        self.infinite = inner.infinite
+
+    @property
+    def percent_completed(self):
+        return self._inner.percent_completed
+
+    def partition(self, partition_index, total_partitions):
+        return self
+
+    def params(self):
+        p = self._inner.params()
+        body = p["body"]
+        body_was_str = isinstance(body, str)
+        body_bytes = body.encode("utf-8") if body_was_str else body
+        new_body = self._rewrite_body(body_bytes)
+        p["body"] = new_body.decode("utf-8") if body_was_str else new_body
+        return p
+
+    def _rewrite_body(self, body_bytes):
+        lines = body_bytes.split(b"\n")
+        out = []
+        i = 0
+        n = len(lines)
+        while i < n:
+            line = lines[i]
+            if not line:
+                i += 1
+                continue
+            if i + 1 >= n:
+                out.append(line)
+                break
+            doc_line = lines[i + 1]
+            i += 2
+            match = self._docid_re.search(doc_line)
+            if match is None:
+                out.append(line)
+            else:
+                action = json.loads(line)
+                verb = next(iter(action))
+                action[verb]["_id"] = match.group(1).decode("utf-8")
+                out.append(json.dumps(action, separators=(",", ":")).encode("utf-8"))
+            out.append(doc_line)
+        out.append(b"")
+        return b"\n".join(out)
+
+
+class SettingsParamSource:
+    # Resolves the target index and splits a flat per-phase settings dict into an
+    # index-level and a cluster-level request, routing each key by whether it is an
+    # index setting:
+    #   index.* keys   -> PUT /<index>/_settings   (body: {"index": {<key without "index.">: ...}})
+    #   all other keys -> PUT /_cluster/settings    (body: {"persistent": {<key>: ...}})
+    # Cluster settings are always applied as persistent; transient is not exposed
+    # because it is deprecated in Elasticsearch. The user just provides the settings
+    # under their natural Elasticsearch names (index settings carry the canonical
+    # "index." prefix); they never specify persistent/transient.
+
+    def __init__(self, track, params, **kwargs):
+        if len(track.indices) == 1:
+            default_index = track.indices[0].name
+        else:
+            default_index = "_all"
+        self._index_name = params.get("index", default_index)
+        self._params = params
+
+        settings = params.get("settings") or {}
+        if not isinstance(settings, dict):
+            raise ValueError(f"Each as_settings entry must be an object, got [{type(settings).__name__}]: {settings!r}")
+        index_settings = {}
+        cluster_settings = {}
+        for key, value in settings.items():
+            if key.startswith("index."):
+                index_settings[key[len("index.") :]] = value
+            else:
+                cluster_settings[key] = value
+
+        self._index_settings = index_settings
+        self._cluster_body = {"persistent": cluster_settings} if cluster_settings else {}
+        self.infinite = True
+
+    def partition(self, partition_index, total_partitions):
+        return self
+
+    def params(self):
+        # Echo the operation's static params (like Rally's built-in param sources do
+        # via `p.update(self._params)`) so operation-level knobs — notably `retries`
+        # and the other `retry-*` settings read by the Retry wrapper — reach the
+        # runner. Then add the split settings the runner consumes. Without this echo
+        # the runner would only ever see these three keys and Retry would silently
+        # never retry (retries defaults to 0).
+        p = dict(self._params)
+        p["index"] = self._index_name
+        p["index_settings"] = self._index_settings
+        p["cluster_body"] = self._cluster_body
+        return p
+
+
+class ConfigureSettingsRunner(runner.Runner):
+    # Subclasses runner.Runner so it inherits the async context-manager protocol
+    # (__aenter__/__aexit__). This is required because it is registered wrapped in
+    # runner.Retry(...): Rally enters every runner via `async with`, and Retry
+    # delegates __aenter__ to the wrapped runner — a plain class without those
+    # methods would raise AttributeError on entry.
+    async def __call__(self, es, params):
+        index = params["index"]
+        index_settings = params.get("index_settings") or {}
+        cluster_body = params.get("cluster_body") or {}
+
+        if index_settings:
+            self.logger.info("Applying index settings to [%s]: %s", index, index_settings)
+            await es.perform_request(method="PUT", path=f"/{index}/_settings", body={"index": index_settings})
+        if cluster_body:
+            self.logger.info("Applying cluster settings: %s", cluster_body)
+            await es.perform_request(method="PUT", path="/_cluster/settings", body=cluster_body)
+
+    def __repr__(self, *args, **kwargs):
+        return "configure-settings"
+
+
 def register(registry):
     registry.register_param_source("knn-param-source", KnnParamSource)
     registry.register_param_source("knn-recall-param-source", KnnRecallParamSource)
     registry.register_param_source("hybrid-bm25-knn-param-source", HybridParamSource)
     registry.register_param_source("esql-hybrid-bm25-knn-param-source", EsqlHybridParamSource)
+    registry.register_param_source("bulk-copy-docid-param-source", BulkCopyDocIdParamSource)
+    registry.register_param_source("settings-param-source", SettingsParamSource)
     registry.register_runner("knn-recall", KnnRecallRunner(), async_runner=True)
+    # Wrap in Retry (like Rally's other admin/setup runners) so transient connection
+    # or timeout failures on the settings request are retried. The number of retries
+    # is controlled by the "retries" operation parameter in the schedule templates;
+    # a 400 (bad setting) is never retried, so an invalid value still fails fast.
+    registry.register_runner("configure-settings", runner.Retry(ConfigureSettingsRunner()), async_runner=True)

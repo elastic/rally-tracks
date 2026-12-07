@@ -20,7 +20,9 @@
         }
       },
       "mappings": {
+        {%- if index_mode | default('') != 'logsdb_columnar' %}
         "dynamic": false,
+        {%- endif %}
         "properties": {
           "agent": {
             "properties": {
@@ -381,7 +383,7 @@
                     "type": "nested",
                     "properties": {
                       "secondary": {
-                        "type": "nested"
+                        "type": "{% if index_mode | default('') == 'logsdb_columnar' %}object{% else %}nested{% endif %}"
                       },
                       "identifier": {
                         "type": "text"
@@ -394,10 +396,10 @@
                         "type": "keyword"
                       },
                       "primary": {
-                        "type": "nested",
+                        "type": "{% if index_mode | default('') == 'logsdb_columnar' %}object{% else %}nested{% endif %}",
                         "properties": {
                           "signature": {
-                            "type": "nested",
+                            "type": "{% if index_mode | default('') == 'logsdb_columnar' %}object{% else %}nested{% endif %}",
                             "properties": {
                               "name": {
                                 "ignore_above": 1024,
@@ -408,7 +410,7 @@
                                 "type": "keyword"
                               },
                               "hash": {
-                                "type": "nested",
+                                "type": "{% if index_mode | default('') == 'logsdb_columnar' %}object{% else %}nested{% endif %}",
                                 "properties": {
                                   "sha256": {
                                     "ignore_above": 1024,
@@ -419,7 +421,7 @@
                             }
                           },
                           "matches": {
-                            "type": "nested"
+                            "type": "{% if index_mode | default('') == 'logsdb_columnar' %}object{% else %}nested{% endif %}"
                           }
                         }
                       }

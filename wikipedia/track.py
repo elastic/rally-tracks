@@ -223,6 +223,10 @@ class EsqlSearchParamSource(QueryIteratorParamSource):
         self._search_fields = self._params["search-fields"]
         self._size = params.get("size", 20)
         self._query_type = self._params["query-type"]
+        self._detailed_results = params.get("detailed-results", False)
+        # "source" returns the whole _source blob; "ids-only" returns just the
+        # identifiers, so the fetch phase carries no field materialisation.
+        self._fetch_mode = params.get("fetch-mode", "source")
 
     def params(self):
         try:
@@ -232,14 +236,29 @@ class EsqlSearchParamSource(QueryIteratorParamSource):
             elif self._query_type == "match":
                 query_body = f'MATCH(title, "{ query }") OR MATCH(content, "{ query }")'
             elif self._query_type == "kql":
-                query_body = f'KQL("{ self._search_fields }:{ query }")'
+                # Pass the field as an option rather than embedding it as "<field>:<query>".
+                # The "*:..." form takes KQL's explicit-field path, which builds a
+                # BooleanQuery of per-field matches (scores summed) and resolves the
+                # wildcard to date fields too; the DSL counterpart takes the default-field
+                # path, which builds a dis_max (scores maxed) and skips date fields.
+                query_body = f'KQL("{ query }", {{"default_field": "{ self._search_fields }" }})'
             elif self._query_type == "match_phrase":
                 query_body = f'MATCH_PHRASE(title, "{ query }") OR MATCH_PHRASE(content, "{ query }")'
             else:
                 raise ValueError("Unknown query type: " + self._query_type)
 
+            if self._fetch_mode == "ids-only":
+                metadata, projection = "_id, _score", " | KEEP _id, _score"
+            elif self._fetch_mode == "source":
+                metadata, projection = "_id, _score, _source", " | KEEP _id, _score, _source"
+            else:
+                raise ValueError("Unknown fetch mode: " + self._fetch_mode)
+
             return {
-                "query": f"FROM {self._index_name} METADATA _id, _score, _source | WHERE { query_body } | KEEP _id, _score, _source | SORT _score DESC | LIMIT { self._size }",
+                "query": f"FROM {self._index_name} METADATA { metadata } | WHERE { query_body }{ projection } | SORT _score DESC | LIMIT { self._size }",
+                # the runner reads this off the params dict, so it has to be passed
+                # through explicitly - an operation-level property alone never reaches it
+                "detailed-results": self._detailed_results,
             }
 
         except StopIteration:
@@ -254,6 +273,9 @@ class QueryParamSource(QueryIteratorParamSource):
         self._cache = params.get("cache", False)
         self._query_type = self._params["query-type"]
         self._detailed_results = params.get("detailed-results", False)
+        # Mirrors EsqlSearchParamSource: "ids-only" turns _source off so the DSL
+        # response carries the same payload as ESQL's KEEP _id, _score.
+        self._fetch_mode = params.get("fetch-mode", "source")
 
     def params(self):
         try:
@@ -275,15 +297,77 @@ class QueryParamSource(QueryIteratorParamSource):
             self._queries_iterator = iter(self._sample_queries)
             return self.params()
 
+        body = {
+            "query": query_body,
+            "size": self._params["size"],
+        }
+        if self._fetch_mode == "ids-only":
+            body["_source"] = False
+        elif self._fetch_mode != "source":
+            raise ValueError("Unknown fetch mode: " + self._fetch_mode)
+
         return {
-            "body": {
-                "query": query_body,
-                "size": self._params["size"],
-            },
+            "body": body,
             "index": self._index_name,
             "cache": self._cache,
             "detailed-results": self._detailed_results,
         }
+
+
+class SettingsParamSource:
+    # Splits flat as_settings into index.* -> PUT /<index>/_settings and
+    # everything else -> PUT /_cluster/settings (persistent only).
+
+    def __init__(self, track, params, **kwargs):
+        if len(track.indices) == 1:
+            default_index = track.indices[0].name
+        else:
+            default_index = "_all"
+        self._index_name = params.get("index", default_index)
+        self._params = params
+
+        settings = params.get("settings") or {}
+        if not isinstance(settings, dict):
+            raise ValueError(f"Each as_settings entry must be an object, got [{type(settings).__name__}]: {settings!r}")
+        index_settings = {}
+        cluster_settings = {}
+        for key, value in settings.items():
+            if key.startswith("index."):
+                index_settings[key[len("index.") :]] = value
+            else:
+                cluster_settings[key] = value
+
+        self._index_settings = index_settings
+        self._cluster_body = {"persistent": cluster_settings} if cluster_settings else {}
+        self.infinite = True
+
+    def partition(self, partition_index, total_partitions):
+        return self
+
+    def params(self):
+        # Pass through operation params (e.g. retries) so Retry can see them.
+        p = dict(self._params)
+        p["index"] = self._index_name
+        p["index_settings"] = self._index_settings
+        p["cluster_body"] = self._cluster_body
+        return p
+
+
+class ConfigureSettingsRunner(runner.Runner):
+    async def __call__(self, es, params):
+        index = params["index"]
+        index_settings = params.get("index_settings") or {}
+        cluster_body = params.get("cluster_body") or {}
+
+        if index_settings:
+            self.logger.info("Applying index settings to [%s]: %s", index, index_settings)
+            await es.perform_request(method="PUT", path=f"/{index}/_settings", body={"index": index_settings})
+        if cluster_body:
+            self.logger.info("Applying cluster settings: %s", cluster_body)
+            await es.perform_request(method="PUT", path="/_cluster/settings", body=cluster_body)
+
+    def __repr__(self, *args, **kwargs):
+        return "configure-settings"
 
 
 def register(registry):
@@ -295,3 +379,6 @@ def register(registry):
     registry.register_param_source("pinned-search-param-source", PinnedSearchParamSource)
     registry.register_param_source("retriever-search", RetrieverParamSource)
     registry.register_param_source("esql-search", EsqlSearchParamSource)
+    registry.register_param_source("settings-param-source", SettingsParamSource)
+    # Retry transient connection/timeout failures; retries come from the schedule.
+    registry.register_runner("configure-settings", runner.Retry(ConfigureSettingsRunner()), async_runner=True)

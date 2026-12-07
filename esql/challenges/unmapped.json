@@ -1,0 +1,566 @@
+{% set p_include_non_serverless_index_settings = (include_non_serverless_index_settings | default(build_flavor != "serverless")) %}
+{% set n_unmapped_fields = (n_unmapped_fields | default(998)) %}
+{% set field_configs = [(1, "1field"), (10, "10fields"), (100, "100fields"), (n_unmapped_fields, "allfields")] %}
+{% set densities = ["dense", "sparse"] %}
+
+    {
+      "name": "esql_unmapped_fields",
+      "description": "ES|QL benchmarks for unmapped-fields handling. Covers field counts (1/10/100/all), mapping scenarios (all-mapped / all-unmapped / mixed), unmapped strategies (nullify / load), and data densities (dense / sparse).",
+      "schedule": [
+
+        {
+          "operation": "delete-index",
+          "tags": ["setup"]
+        },
+        {
+          "operation": {
+            "operation-type": "create-index",
+            "settings": {%- if index_settings is defined %} {{index_settings | tojson}} {%- else %} {
+              {# non-serverless-index-settings-marker-start #}{%- if build_flavor != "serverless" or serverless_operator == true -%}
+                {% if p_include_non_serverless_index_settings %}
+              "index.translog.flush_threshold_size": "4g",
+                {% endif %}
+              {%- endif -%}{# non-serverless-index-settings-marker-end #}
+              "index.codec": "best_compression",
+              "index.refresh_interval": "30s"
+            }{%- endif %}
+          },
+          "tags": ["setup"]
+        },
+
+        {
+          "name": "check-cluster-health-pre-index",
+          "operation": {
+            "operation-type": "cluster-health",
+            "index": "unmapped_bench_full_mapped_dense",
+            "request-params": {
+              "wait_for_status": "{{cluster_health | default('green')}}",
+              "wait_for_no_relocating_shards": "true"
+            },
+            "retry-until-success": true
+          },
+          "tags": ["setup"]
+        },
+
+        {
+          "operation": "index-unmapped-dense",
+          "clients": {{bulk_indexing_clients | default(8)}},
+          "tags": ["setup"]
+        },
+        {
+          "operation": "index-unmapped-sparse",
+          "clients": {{bulk_indexing_clients | default(8)}},
+          "tags": ["setup"]
+        },
+        {
+          "operation": "index-unmapped-typed",
+          "clients": {{bulk_indexing_clients | default(8)}},
+          "tags": ["setup"]
+        },
+
+        {
+          "name": "check-cluster-health-post-index",
+          "operation": {
+            "operation-type": "cluster-health",
+            "index": "unmapped_bench_full_mapped_dense",
+            "request-params": {
+              "wait_for_status": "{{cluster_health | default('green')}}",
+              "wait_for_no_relocating_shards": "true"
+            },
+            "retry-until-success": true
+          },
+          "tags": ["setup"]
+        },
+
+{# Core query schedule: 8 scenarios x 4 field counts x 2 densities. #}
+
+{% for density in densities %}
+{% set d_last = loop.last %}
+{% for n, label in field_configs %}
+{% set warmup = 100 if n <= 10 else 10 %}
+        {
+          "operation": "unmapped_mapped_{{ label }}_{{ density }}",
+          "tags": ["esql_unmapped", "mapped", "{{ density }}", "{{ label }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": {{ warmup }},
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_mapped_load_{{ label }}_{{ density }}",
+          "tags": ["esql_unmapped", "mapped", "load", "{{ density }}", "{{ label }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": {{ warmup }},
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_mapped_source_{{ label }}_{{ density }}",
+          "tags": ["esql_unmapped", "mapped", "source", "{{ density }}", "{{ label }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": {{ warmup }},
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_mapped_load_source_{{ label }}_{{ density }}",
+          "tags": ["esql_unmapped", "mapped", "load", "source", "{{ density }}", "{{ label }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": {{ warmup }},
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_nullify_{{ label }}_{{ density }}",
+          "tags": ["esql_unmapped", "nullify", "{{ density }}", "{{ label }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": {{ warmup }},
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_load_{{ label }}_{{ density }}",
+          "tags": ["esql_unmapped", "load", "{{ density }}", "{{ label }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": {{ warmup }},
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_mix_nullify_{{ label }}_{{ density }}",
+          "tags": ["esql_unmapped", "mix", "nullify", "{{ density }}", "{{ label }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": {{ warmup }},
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_mix_load_{{ label }}_{{ density }}",
+          "tags": ["esql_unmapped", "mix", "load", "{{ density }}", "{{ label }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": {{ warmup }},
+          "iterations": {{query_iterations | default(100)}}
+        }{% if loop.first or not (d_last and loop.last) %},{% endif %}
+{% if loop.first %}
+        {
+          "operation": "unmapped_load_all_{{ density }}",
+          "tags": ["esql_unmapped", "load_all", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": {{ warmup }},
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_mix_load_all_{{ density }}",
+          "tags": ["esql_unmapped", "mix", "load_all", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": {{ warmup }},
+          "iterations": {{query_iterations | default(100)}}
+        },
+{% endif %}
+
+{% endfor %}
+{% endfor %}
+
+        ,
+        {
+          "operation": "unmapped_mix_nullify_cast_field0_dense",
+          "tags": ["esql_unmapped", "mix", "nullify", "dense", "cast", "field0"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_mix_load_cast_field0_dense",
+          "tags": ["esql_unmapped", "mix", "load", "dense", "cast", "field0"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_mix_nullify_cast_field0_sparse",
+          "tags": ["esql_unmapped", "mix", "nullify", "sparse", "cast", "field0"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_mix_load_cast_field0_sparse",
+          "tags": ["esql_unmapped", "mix", "load", "sparse", "cast", "field0"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_nullify_1field_2fe_dense",
+          "tags": ["esql_unmapped", "nullify", "dense", "1field", "2fe", "scaling"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_load_1field_2fe_dense",
+          "tags": ["esql_unmapped", "load", "dense", "1field", "2fe", "scaling"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_nullify_manyfields_2fe_dense",
+          "tags": ["esql_unmapped", "nullify", "dense", "manyfields", "2fe", "scaling"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 10,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_load_manyfields_2fe_dense",
+          "tags": ["esql_unmapped", "load", "dense", "manyfields", "2fe", "scaling"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 10,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_nullify_1field_2fe_sparse",
+          "tags": ["esql_unmapped", "nullify", "sparse", "1field", "2fe", "scaling"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_load_1field_2fe_sparse",
+          "tags": ["esql_unmapped", "load", "sparse", "1field", "2fe", "scaling"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_nullify_manyfields_2fe_sparse",
+          "tags": ["esql_unmapped", "nullify", "sparse", "manyfields", "2fe", "scaling"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 10,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_load_manyfields_2fe_sparse",
+          "tags": ["esql_unmapped", "load", "sparse", "manyfields", "2fe", "scaling"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 10,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_mix_nullify_filter_keep_10fields_dense",
+          "tags": ["esql_unmapped", "mix", "nullify", "dense", "targeted", "filter", "10fields"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_mix_load_filter_keep_10fields_dense",
+          "tags": ["esql_unmapped", "mix", "load", "dense", "targeted", "filter", "10fields"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_mix_nullify_sort_keep_10fields_dense",
+          "tags": ["esql_unmapped", "mix", "nullify", "dense", "targeted", "sort", "10fields"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_mix_load_sort_keep_10fields_dense",
+          "tags": ["esql_unmapped", "mix", "load", "dense", "targeted", "sort", "10fields"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_mix_nullify_filter_keep_10fields_sparse",
+          "tags": ["esql_unmapped", "mix", "nullify", "sparse", "targeted", "filter", "10fields"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_mix_load_filter_keep_10fields_sparse",
+          "tags": ["esql_unmapped", "mix", "load", "sparse", "targeted", "filter", "10fields"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_mix_nullify_sort_keep_10fields_sparse",
+          "tags": ["esql_unmapped", "mix", "nullify", "sparse", "targeted", "sort", "10fields"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_mix_load_sort_keep_10fields_sparse",
+          "tags": ["esql_unmapped", "mix", "load", "sparse", "targeted", "sort", "10fields"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_mix_load_all_filter_10fields_dense",
+          "tags": ["esql_unmapped", "mix", "load_all", "dense", "targeted", "filter", "10fields", "full_width"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_mix_load_all_sort_10fields_dense",
+          "tags": ["esql_unmapped", "mix", "load_all", "dense", "targeted", "sort", "10fields", "full_width"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": {{slow_warmup_iterations | default(3)}},
+          "iterations": {{slow_iterations | default(20)}}
+        },
+        {
+          "operation": "unmapped_mix_load_all_filter_10fields_sparse",
+          "tags": ["esql_unmapped", "mix", "load_all", "sparse", "targeted", "filter", "10fields", "full_width"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_mix_load_all_sort_10fields_sparse",
+          "tags": ["esql_unmapped", "mix", "load_all", "sparse", "targeted", "sort", "10fields", "full_width"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+{# Baselines for the four LOAD_ALL filter and sort probes above (all columns returned, no KEEP): default and LOAD. The LOAD sorts
+   read field_0 from _source for the unmapped index, so they are as slow as the LOAD_ALL ones and use the slow iteration counts. #}
+{% for density in ["dense", "sparse"] %}
+{% for mode in ["default", "load"] %}
+        {
+          "operation": "unmapped_mix_{{ mode }}_filter_all_{{ density }}",
+          "tags": ["esql_unmapped", "mix", "{{ mode }}", "{{ density }}", "filter", "full_width"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_mix_{{ mode }}_sort_all_{{ density }}",
+          "tags": ["esql_unmapped", "mix", "{{ mode }}", "{{ density }}", "sort", "full_width"],
+          "clients": {{query_clients | default(1)}},
+{% if mode == "load" %}
+          "warmup-iterations": {{slow_warmup_iterations | default(3)}},
+          "iterations": {{slow_iterations | default(20)}}
+{% else %}
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+{% endif %}
+        },
+{% endfor %}
+{% endfor %}
+
+{# Partial-mapping benchmark: DEFAULT vs LOAD_ALL vs LOAD on partially-mapped dense indices. #}
+{% set partial_configs = [(10, 100), (50, 499), (90, 898)] %}
+{% for pct, n_mapped in partial_configs %}
+        {
+          "operation": "unmapped_partial_default_p{{ pct }}_dense",
+          "tags": ["esql_unmapped", "nightly", "partial_mapping", "default", "dense", "p{{ pct }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 10,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_partial_load_all_p{{ pct }}_dense",
+          "tags": ["esql_unmapped", "nightly", "partial_mapping", "load_all", "dense", "p{{ pct }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 10,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_partial_load_p{{ pct }}_dense",
+          "tags": ["esql_unmapped", "nightly", "partial_mapping", "load", "dense", "p{{ pct }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 10,
+          "iterations": {{query_iterations | default(100)}}
+        }{% if not loop.last %},{% endif %}
+
+{% endfor %}
+        ,
+{# Full-mapped fetch overhead: LIMIT sweep across 10/100/1000/10000 docs.
+   Tests whether the _source-read overhead is per-doc (ratio grows with LIMIT) or a fixed startup cost. #}
+{% set full_mapped_limits = [10, 100, 1000, 10000] %}
+{% for lim in full_mapped_limits %}
+        {
+          "operation": "unmapped_full_mapped_default_limit{{ lim }}_dense",
+          "tags": ["esql_unmapped", "nightly", "full_mapped", "default", "dense", "limit_sweep"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 10,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_full_mapped_load_all_limit{{ lim }}_dense",
+          "tags": ["esql_unmapped", "nightly", "full_mapped", "load_all", "dense", "limit_sweep"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 10,
+          "iterations": {{query_iterations | default(100)}}
+        },
+{% endfor %}
+{# Back-compat aliases and aggregation planner behaviour. #}
+        {
+          "operation": "unmapped_full_mapped_default_dense",
+          "tags": ["esql_unmapped", "nightly", "full_mapped", "default", "dense"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 10,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_full_mapped_load_all_dense",
+          "tags": ["esql_unmapped", "nightly", "full_mapped", "load_all", "dense"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 10,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_partial_agg_default_p10_dense",
+          "tags": ["esql_unmapped", "nightly", "partial_mapping", "agg", "default", "dense", "p10"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 10,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_partial_agg_load_all_p10_dense",
+          "tags": ["esql_unmapped", "nightly", "partial_mapping", "agg", "load_all", "dense", "p10"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 10,
+          "iterations": {{query_iterations | default(100)}}
+        },
+
+{# PUNK single-type probes: long, double, boolean, ip, datetime. #}
+{% set typed_labels = ["long", "double", "boolean", "ip", "datetime"] %}
+{% set typed_where_labels = ["boolean", "ip", "datetime"] %}
+{% for label in typed_labels %}
+        {
+          "operation": "unmapped_typed_nullify_{{ label }}",
+          "tags": ["esql_unmapped", "typed", "nullify", "{{ label }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_typed_load_{{ label }}",
+          "tags": ["esql_unmapped", "typed", "load", "{{ label }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_typed_mix_nullify_{{ label }}",
+          "tags": ["esql_unmapped", "typed", "mix", "nullify", "{{ label }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_typed_mix_load_{{ label }}",
+          "tags": ["esql_unmapped", "typed", "mix", "load", "{{ label }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "unmapped_typed_mix_load_cast_{{ label }}",
+          "tags": ["esql_unmapped", "typed", "mix", "load", "cast", "{{ label }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        }{% if label in typed_where_labels %},
+        {
+          "operation": "unmapped_typed_mix_load_where_{{ label }}",
+          "tags": ["esql_unmapped", "typed", "mix", "load", "where", "{{ label }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        }{% endif %}{% if not loop.last %},{% endif %}
+
+{% endfor %}
+{# FILLNULL runtime probes (elastic/elasticsearch#163220): each paired with its no-FILLNULL baseline, over the dense
+   (mostly non-null) and sparse (mostly null) corpora. The ON * probes are wide (998 columns) so they use fewer warmups. #}
+{% for density in ["dense", "sparse"] %}
+        ,
+        {
+          "operation": "fillnull_one_column_baseline_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "baseline", "one_column", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "fillnull_one_column_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "one_column", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "fillnull_filter_baseline_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "baseline", "filter", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "fillnull_filter_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "filter", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "fillnull_sort_baseline_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "baseline", "sort", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "fillnull_sort_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "sort", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "fillnull_stats_baseline_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "baseline", "stats", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "fillnull_stats_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "stats", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 100,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "fillnull_all_baseline_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "baseline", "on_star", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 10,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "fillnull_all_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "on_star", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 10,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "fillnull_all_keep100_baseline_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "baseline", "on_star", "keep100", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 10,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "fillnull_all_keep100_{{ density }}",
+          "tags": ["esql_unmapped", "nightly", "fillnull", "on_star", "keep100", "{{ density }}"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 10,
+          "iterations": {{query_iterations | default(100)}}
+        }
+{% endfor %}
+      ]
+    }

@@ -92,6 +92,12 @@
           "tags": ["polygon", "esql"]
         },
         {
+          "operation": "polygon-intersects-count",
+          "warmup-iterations": 200,
+          "iterations": 100,
+          "tags": ["polygon"]
+        },
+        {
           "operation": "polygon-intersects-count-esql",
           "warmup-iterations": 200,
           "iterations": 100,
@@ -108,6 +114,12 @@
           "warmup-iterations": 200,
           "iterations": 100,
           "tags": ["polygon", "esql"]
+        },
+        {
+          "operation": "polygon-contains-count",
+          "warmup-iterations": 200,
+          "iterations": 100,
+          "tags": ["polygon"]
         },
         {
           "operation": "polygon-contains-count-esql",
@@ -128,6 +140,12 @@
           "tags": ["polygon", "esql"]
         },
         {
+          "operation": "polygon-disjoint-count",
+          "warmup-iterations": 200,
+          "iterations": 100,
+          "tags": ["polygon"]
+        },
+        {
           "operation": "polygon-disjoint-count-esql",
           "warmup-iterations": 200,
           "iterations": 100,
@@ -146,6 +164,12 @@
           "tags": ["polygon", "esql"]
         },
         {
+          "operation": "polygon-within-count",
+          "warmup-iterations": 200,
+          "iterations": 100,
+          "tags": ["polygon"]
+        },
+        {
           "operation": "polygon-within-count-esql",
           "warmup-iterations": 200,
           "iterations": 100,
@@ -153,79 +177,79 @@
         },
         {
           "operation": "polygon-centroid",
-          "warmup-iterations": 100,
+          "warmup-iterations": 50,
           "iterations": 50,
           "tags": ["polygon", "centroid"]
         },
         {
           "operation": "polygon-centroid-esql",
-          "warmup-iterations": 100,
+          "warmup-iterations": 50,
           "iterations": 50,
           "tags": ["polygon", "centroid", "esql"]
         },
         {
           "operation": "centroid",
-          "warmup-iterations": 100,
-          "iterations": 50,
+          "warmup-iterations": 20,
+          "iterations": 20,
           "tags": ["centroid"]
         },
         {
           "operation": "centroid-esql",
-          "warmup-iterations": 100,
-          "iterations": 50,
+          "warmup-iterations": 20,
+          "iterations": 20,
           "tags": ["centroid", "esql"]
         },
         {
           "operation": "centroid-to_geopoint-esql",
-          "warmup-iterations": 100,
-          "iterations": 50,
+          "warmup-iterations": 20,
+          "iterations": 20,
           "tags": ["centroid", "esql"]
         },
         {
           "operation": "bbox-intersects",
-          "warmup-iterations": 200,
+          "warmup-iterations": 100,
           "iterations": 100,
           "tags": ["bbox"]
         },
         {
           "operation": "bbox-intersects-esql",
-          "warmup-iterations": 200,
+          "warmup-iterations": 100,
           "iterations": 100,
           "tags": ["bbox", "esql"]
         },
         {
           "operation": "distanceFilter",
-          "warmup-iterations": 200,
+          "warmup-iterations": 100,
           "iterations": 100,
           "tags": ["distance"]
         },
         {
           "operation": "distanceFilter-esql",
-          "warmup-iterations": 200,
+          "warmup-iterations": 100,
           "iterations": 100,
           "tags": ["distance", "esql"]
         },
         {
           "operation": "distanceFilterEQ",
-          "warmup-iterations": 200,
+          "warmup-iterations": 100,
           "iterations": 100,
           "tags": ["distance", "esql"]
         },
         {
           "operation": "distanceFilterEQ-esql",
-          "warmup-iterations": 200,
+          "warmup-iterations": 100,
           "iterations": 100,
           "tags": ["distance", "esql"]
         },
         {
           "operation": "distanceFilterGTE",
-          "warmup-iterations": 200,
+          "warmup-iterations": 100,
           "iterations": 100,
           "tags": ["distance", "esql"]
         },
         {
           "operation": "distanceFilterGTE-esql",
-          "warmup-iterations": 200,
+          "warmup-iterations": 100,
           "iterations": 100,
           "tags": ["distance", "esql"]
         },
@@ -339,75 +363,147 @@
         },
         {
           "operation": "distanceSort-esql-partial",
+          "warmup-iterations": 2,
+          "iterations": 2,
+          "tags": ["distance", "esql", "sort"]
+        },
+        {
+          "operation": "distanceFilterSort",
+          "warmup-iterations": 50,
+          "iterations": 50,
+          "tags": ["distance", "sort"]
+        },
+        {
+          "operation": "distanceFilterSort-esql",
           "warmup-iterations": 50,
           "iterations": 50,
           "tags": ["distance", "esql", "sort"]
         },
         {
-          "operation": "distanceFilterSort",
-          "warmup-iterations": 200,
-          "iterations": 100,
-          "tags": ["distance", "sort"]
-        },
-        {
-          "operation": "distanceFilterSort-esql",
-          "warmup-iterations": 200,
-          "iterations": 100,
-          "tags": ["distance", "esql", "sort"]
-        },
-        {
           "operation": "distanceFilterSort-esql-partial",
-          "warmup-iterations": 200,
-          "iterations": 100,
+          "warmup-iterations": 2,
+          "iterations": 2,
           "tags": ["distance", "esql", "sort"]
         },
         {
           "operation": "distanceRange",
-          "warmup-iterations": 40,
-          "iterations": 20,
+          "warmup-iterations": 10,
+          "iterations": 10,
           "tags": ["distance", "aggs"]
         },
         {
           "operation": "distanceFilterRange",
-          "warmup-iterations": 200,
-          "iterations": 100,
+          "warmup-iterations": 50,
+          "iterations": 50,
           "tags": ["distance", "aggs"]
         },
         {
           "operation": "geoGrid_geohash",
-          "warmup-iterations": 200,
-          "iterations": 100,
+          "warmup-iterations": 50,
+          "iterations": 50,
           "tags": ["geo_grid"]
         },
         {
           "operation": "geoGrid_geohash-esql",
-          "warmup-iterations": 200,
-          "iterations": 100,
+          "warmup-iterations": 50,
+          "iterations": 50,
           "tags": ["geo_grid", "esql"]
         },
         {
           "operation": "geoGrid_geotile",
-          "warmup-iterations": 200,
-          "iterations": 100,
+          "warmup-iterations": 50,
+          "iterations": 50,
           "tags": ["geo_grid"]
         },
         {
           "operation": "geoGrid_geotile-esql",
-          "warmup-iterations": 200,
-          "iterations": 100,
+          "warmup-iterations": 50,
+          "iterations": 50,
           "tags": ["geo_grid", "esql"]
         },
         {
           "operation": "geoGrid_geohex",
-          "warmup-iterations": 200,
-          "iterations": 100,
+          "warmup-iterations": 50,
+          "iterations": 50,
           "tags": ["geo_grid"]
         },
         {
           "operation": "geoGrid_geohex-esql",
-          "warmup-iterations": 1,
-          "iterations": 2,
+          "warmup-iterations": 50,
+          "iterations": 50,
           "tags": ["geo_grid", "esql"]
+        },
+        {
+          "operation": "geoGrid_sort_geohash",
+          "warmup-iterations": 2,
+          "iterations": 2,
+          "tags": ["geo_grid", "sort"]
+        },
+        {
+          "operation": "geoGrid_sort_geohash-esql",
+          "warmup-iterations": 10,
+          "iterations": 10,
+          "tags": ["geo_grid", "esql", "sort"]
+        },
+        {
+          "operation": "geoGrid_sort_geohash-nolocation",
+          "warmup-iterations": 2,
+          "iterations": 2,
+          "tags": ["geo_grid", "sort"]
+        },
+        {
+          "operation": "geoGrid_sort_geohash-esql-nolocation",
+          "warmup-iterations": 10,
+          "iterations": 10,
+          "tags": ["geo_grid", "esql", "sort"]
+        },
+        {
+          "operation": "geoGrid_sort_geotile",
+          "warmup-iterations": 2,
+          "iterations": 2,
+          "tags": ["geo_grid", "sort"]
+        },
+        {
+          "operation": "geoGrid_sort_geotile-esql",
+          "warmup-iterations": 10,
+          "iterations": 10,
+          "tags": ["geo_grid", "esql", "sort"]
+        },
+        {
+          "operation": "geoGrid_sort_geotile-nolocation",
+          "warmup-iterations": 2,
+          "iterations": 2,
+          "tags": ["geo_grid", "sort"]
+        },
+        {
+          "operation": "geoGrid_sort_geotile-esql-nolocation",
+          "warmup-iterations": 10,
+          "iterations": 10,
+          "tags": ["geo_grid", "esql", "sort"]
+        },
+        {
+          "operation": "geoGrid_sort_geohex",
+          "warmup-iterations": 2,
+          "iterations": 2,
+          "tags": ["geo_grid", "sort"]
+        },
+        {
+          "operation": "geoGrid_sort_geohex-esql",
+          "warmup-iterations": 2,
+          "iterations": 2,
+          "tags": ["geo_grid", "esql", "sort"]
+        },
+        {
+          "operation": "geoGrid_sort_geohex-nolocation",
+          "warmup-iterations": 2,
+          "iterations": 2,
+          "tags": ["geo_grid", "sort"]
+        },
+        {
+          "operation": "geoGrid_sort_geohex-esql-nolocation",
+          "warmup-iterations": 2,
+          "iterations": 2,
+          "tags": ["geo_grid", "esql", "sort"]
         },
         {
           "operation": "geoGrid_aggs_geohash",

@@ -36,6 +36,7 @@ This track allows to overwrite the following parameters with Rally 0.8.0+ using 
 * `bulk_size` (default: 5000)
 * `bulk_indexing_clients` (default: 8): Number of clients that issue bulk indexing requests.
 * `ingest_percentage` (default: 100): A number between 0 and 100 that defines how much of the document corpus should be ingested.
+* `wildcard_query_warmup_iterations` (default: 50) and `wildcard_query_iterations` (default: 10): Control the `wildcard-from-wildcard`, `wildcard-from-wildcard-selective`, `regex-from-wildcard` and `regex-from-wildcard-selective` tasks, which run only with `runtime_fields`. The tasks have no target throughput, so they run back to back.
 * `conflicts` (default: "random"): Type of id conflicts to simulate. Valid values are: 'sequential' (A document id is replaced with a document id with a sequentially increasing id), 'random' (A document id is replaced with a document id with a random other id).
 * `conflict_probability` (default: 25): A number between 0 and 100 that defines the probability of id conflicts. This requires to run the respective challenge. Combining ``conflicts=sequential`` and ``conflict-probability=0`` makes Rally generate index ids by itself, instead of relying on Elasticsearch's `automatic id generation <https://www.elastic.co/guide/en/elasticsearch/reference/current/docs-index_.html#_automatic_id_generation>`_.
 * `number_of_replicas` (default: 0)

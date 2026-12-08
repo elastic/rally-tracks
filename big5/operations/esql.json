@@ -168,4 +168,30 @@
       "name": "esql_query_string_on_message_filtered_sorted_num",
       "operation-type": "esql",
       "query": "FROM logs-benchmark-dev | WHERE @timestamp >= \"2023-01-03T00:00:00.000Z\" AND @timestamp < \"2023-01-03T10:00:00.000Z\" AND QSTR(\"message: monkey jackal bear\") | SORT @timestamp ASC | LIMIT 100"
+    },
+
+    {
+      "name": "esql_keyword_needle_single_match",
+      "operation-type": "esql",
+      "query": "FROM logs-benchmark-dev | WHERE aws.cloudwatch.ingestion_time == \"2025-04-29T00:50:58.765Z\" | LIMIT 100"
+    },
+    {
+      "name": "esql_keyword_needle_few_matches",
+      "operation-type": "esql",
+      "query": "FROM logs-benchmark-dev | WHERE aws.cloudwatch.ingestion_time == \"2025-04-29T00:51:04.714Z\" | LIMIT 100"
+    },
+    {
+      "name": "esql_keyword_needle_in",
+      "operation-type": "esql",
+      "query": "FROM logs-benchmark-dev | WHERE aws.cloudwatch.ingestion_time IN (\"2025-04-29T00:50:58.765Z\", \"2025-04-29T00:51:04.265Z\", \"2025-04-29T00:51:29.753Z\") | LIMIT 100"
+    },
+    {
+      "name": "esql_keyword_needle_conjunction",
+      "operation-type": "esql",
+      "query": "FROM logs-benchmark-dev | WHERE event.id == \"nightseed\" AND log.file.path == \"/var/log/messages/lizardgrabber\" | LIMIT 100"
+    },
+    {
+      "name": "esql_keyword_needle_no_match",
+      "operation-type": "esql",
+      "query": "FROM logs-benchmark-dev | WHERE event.id == \"nightseee\" | LIMIT 100"
     }

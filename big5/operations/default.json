@@ -863,7 +863,7 @@
         "query": {
           "bool": {
             "filter": [
-              { "term": { "aws.cloudwatch.log_stream": "indigodagger" } },
+              { "term": { "aws.cloudwatch.log_stream": "almondslicer" } },
               {
                 "query_string": {
                   "fields": ["message"],
@@ -883,6 +883,25 @@
           "bool": {
             "filter": [
               { "terms": { "aws.cloudwatch.log_stream": ["mmmmmmmm"] } },
+              {
+                "query_string": {
+                  "fields": ["message"],
+                  "query": "*zqxwv*"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "query-string-present-single-value-terms-leading-wildcard",
+      "operation-type": "search",
+      "body": {
+        "query": {
+          "bool": {
+            "filter": [
+              { "terms": { "aws.cloudwatch.log_stream": ["almondslicer"] } },
               {
                 "query_string": {
                   "fields": ["message"],

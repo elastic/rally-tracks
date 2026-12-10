@@ -1,0 +1,18 @@
+{% import "rally.helpers" as rally with context %}
+
+{
+  "version": 2,
+  "description": "ES|QL NESTED_ANY over a synthetic, seeded collection of parent documents with nested children",
+  "indices": [
+    {
+      "name": "nested_products",
+      "body": "index.json"
+    }
+  ],
+  "operations": [
+    {{ rally.collect(parts="operations/*.json") }}
+  ],
+  "challenges": [
+    {{ rally.collect(parts="challenges/*.json") }}
+  ]
+}

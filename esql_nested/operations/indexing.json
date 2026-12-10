@@ -1,0 +1,11 @@
+{
+  "name": "index-nested-products",
+  "operation-type": "bulk",
+  "param-source": "nested-products-bulk",
+  "index": "nested_products",
+  "parents": {{ parents | default(100000) | int }},
+  "children": {{ children | default(100) | int }},
+  "native_selectivity": {{ native_selectivity | default(0.01) }},
+  "seed": {{ seed | default(42) | int }},
+  "bulk-size": {{ bulk_size | default(1000) | int }}
+}

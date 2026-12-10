@@ -1,0 +1,30 @@
+{
+  "name": "nested-any-exists",
+  "operation-type": "esql",
+  "detailed-results": true,
+  "query": "FROM nested_products | WHERE NESTED_ANY(items, true) | STATS c = COUNT(*)"
+},
+{
+  "name": "nested-any-native",
+  "operation-type": "esql",
+  "detailed-results": true,
+  "query": "FROM nested_products | WHERE NESTED_ANY(items, items.sku == \"a\") | STATS c = COUNT(*)"
+},
+{
+  "name": "nested-any-compute",
+  "operation-type": "esql",
+  "detailed-results": true,
+  "query": "FROM nested_products | WHERE NESTED_ANY(items, items.qty * items.price > 100) | STATS c = COUNT(*)"
+},
+{
+  "name": "nested-any-mixed",
+  "operation-type": "esql",
+  "detailed-results": true,
+  "query": "FROM nested_products | WHERE NESTED_ANY(items, items.sku == \"a\" AND items.qty * items.price > 100) | STATS c = COUNT(*)"
+},
+{
+  "name": "nested-any-no-match",
+  "operation-type": "esql",
+  "detailed-results": true,
+  "query": "FROM nested_products | WHERE NESTED_ANY(items, items.sku == \"a\" AND items.qty * items.price > 10000) | STATS c = COUNT(*)"
+}

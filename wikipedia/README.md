@@ -181,6 +181,97 @@ Initial ingest of the full corpus, wait for merges to settle, then run a single 
   - `esql_profiling_enabled` (default: true) : True to add separate profiling runs for ESQL operations.
   - `profile_iterations` (default: 100) - Number of profiling iterations that each client executes.
 
+### Challenges esql-semantic-chunks-snapshot and esql-semantic-chunks
+
+These challenges compare the chunk mode of the ES|QL function `TOP_SNIPPETS` (`"type": "semantic"`) and its lexical mode with the `semantic` highlighter of the Query DSL. They need:
+
+- A snapshot build of Elasticsearch with the `TOP_SNIPPETS` chunk mode, which is snapshot-only. The `fetch_phase` pragma is also snapshot-only; set `semantic_chunks_fetch_phase: false` to leave out the fetch phase operations.
+- 3 data nodes and 1 ML node, with `.elser-2-elasticsearch` and `.multilingual-e5-small-elasticsearch` allocated on the ML node.
+- A snapshot repository that all data nodes can reach. The default `fs` repository needs `path.repo` to contain `wiki_semantic_snapshots`; for `gcs` or `s3` set `snapshot_repo_type` and `snapshot_repo_settings`.
+
+Run `esql-semantic-chunks-snapshot` once per repository, then `esql-semantic-chunks`. Both run against an existing cluster:
+
+```bash
+esrally race --pipeline=benchmark-only --target-hosts=<host:port> --track-path=<path to rally-tracks>/wikipedia --challenge=esql-semantic-chunks-snapshot
+esrally race --pipeline=benchmark-only --target-hosts=<host:port> --track-path=<path to rally-tracks>/wikipedia --challenge=esql-semantic-chunks
+```
+
+Add `--client-options` if the cluster needs credentials, and `--track-params` for the parameters below.
+
+#### The indexed sample
+
+The snapshot holds the first 100,000 documents of `pages.json.bz2`, in file order, in `wiki-semantic-sparse` (ELSER) and `wiki-semantic-dense` (E5). `content` is `semantic_text` and each index has 6 primary shards. `esql-semantic-chunks` restores the snapshot, so every run uses the same indices. The snapshot is named `wiki-semantic-first-100000`, or `wiki-semantic-first-<semantic_chunks_doc_count>` for another count.
+
+Rally splits a corpus between the clients of a task before it applies `ingest-doc-count`. With several indexing clients, each one would read its own slice of the file and the sample would depend on the client count. The indexing tasks therefore use one client, which reads from the start of the file whatever the number of workers or load driver hosts. The `assert-document-count` task then fails the race unless both indices hold exactly `semantic_chunks_doc_count` documents, so an indexing failure can't end up in a snapshot. One client indexes more slowly than several, and it has not been timed.
+
+#### Operations
+
+Each query runs on both indices with k chunks in {1, 5}, with 1 and 8 clients, using the texts of `queries.csv`. N is the number of hits: {10, 100} on the sparse index and 10 on the dense index (see the next section).
+
+| Operation | Query |
+| :--- | :--- |
+| `semantic-dsl-highlight-*` | `semantic` query, `size: N`, `_source: false`, `track_total_hits: false`, `semantic` highlighter with `order: score` and `number_of_fragments: k` |
+| `semantic-dsl-plain-*` | the same without `highlight` |
+| `semantic-esql-chunks-*` | `FROM idx METADATA _id, _score \| WHERE MATCH(content, q) \| SORT _score DESC \| LIMIT N \| EVAL chunks = TOP_SNIPPETS(content, q, {"type": "semantic", "num_snippets": k, "order": "score"}) \| KEEP _id, chunks` |
+| `semantic-esql-lexical-*` | the same with `"type": "lexical"`, the baseline that users have today. Only in the grid of N and k, with no `implicit`, `fetch` or `profile` variants |
+| `semantic-esql-plain-*` | the same without the `EVAL`, ending in `KEEP _id` |
+| `semantic-esql-implicit-*` | the same two ES\|QL queries without `LIMIT`, so the implicit `LIMIT 1000` applies |
+| `semantic-esql-fetch-*` | the two ES\|QL queries with the `fetch_phase` pragma, which plans the fetch phase for every query that can use it |
+| `semantic-esql-profile-*` | one `esql-profile` operation per ES\|QL shape, with k = 5 and N = 100 on the sparse index and N = 10 on the dense index, on one client |
+
+Neither path returns the full `_source`: the DSL queries set `_source: false` and the ES|QL queries keep `_id`. The payloads still differ. The DSL returns hits with fragments under `highlight`, and ES|QL returns a column of `_id` and a column of chunks, so don't read the two as byte-for-byte equal responses.
+
+#### Hits per query on the dense index
+
+The DSL `semantic` query passes the request `size` to the vector search as k, so `size: 100` makes each shard collect 100 nearest neighbors. ES|QL `MATCH` on a `semantic_text` field has no request size, so each shard keeps the default of 10 nearest neighbors, and `MATCH` has no option that raises it. `KNN` does have a `k` option, but it takes a query vector, so using it would mean embedding the query with `TEXT_EMBEDDING` and benchmarking a different retrieval path. With 6 shards, an ES|QL dense query returns at most 60 rows whatever its `LIMIT`, while the DSL can return 100.
+
+The dense index therefore runs N = 10 only, where both sides ask each shard for 10 hits. The sparse index has no such limit and runs N = 10 and 100. The dense `implicit` operations are ES|QL only and also keep at most 10 hits per shard, so compare them only with the matching `plain` operation.
+
+The unit tests check that every DSL operation and its ES|QL twin request the same number of hits, and that no dense operation asks for more than 10. Rally reports don't include row counts, so confirm the counts once on the restored indices before a race. Both of these should return 10 hits, and the same pair on `wiki-semantic-sparse` with `100` in place of `10` should return 100:
+
+```
+GET wiki-semantic-dense/_search?filter_path=hits.hits._id
+{ "size": 10, "_source": false, "track_total_hits": false, "query": { "semantic": { "field": "content", "query": "anarchism" } } }
+
+POST _query
+{ "query": "FROM wiki-semantic-dense METADATA _id, _score | WHERE MATCH(content, \"anarchism\") | SORT _score DESC | LIMIT 10 | KEEP _id" }
+```
+
+Count the entries of `hits.hits` and of `values`.
+
+#### Reading the results
+
+Report the p50 and p99 service time of every operation. The **added cost** of each side is its latency with highlighting or the function minus its latency without, for the same index, N, k and client count, at both percentiles:
+
+- DSL: `semantic-dsl-highlight-*` minus `semantic-dsl-plain-*`.
+- ES|QL: `semantic-esql-chunks-*` and `semantic-esql-lexical-*` minus `semantic-esql-plain-*`. The same holds for the `implicit` and `fetch` variants.
+
+Compare the added costs, not the absolute latencies: ES|QL can be slower than the DSL without this function. Every operation includes the inference call for the query text.
+
+The lexical operations leave `num_words` unset, so they use the default snippet size of 300 words, while the semantic mode returns whole chunks. The lexical added cost is what users pay today, and the semantic added cost is what the new mode costs. They don't return the same amount of text.
+
+`esql-profile` reports totals per operator. It can't separate scoring the chunks from loading the text, so the later decision on reusing the scorer needs a separate CPU profile of a data node while the `semantic-esql-chunks-*` operations run.
+
+Chunks per document are not an operation. Measure them once with this query (100 is the maximum of `num_snippets`):
+
+```esql
+FROM wiki-semantic-dense
+| LIMIT 1000
+| EVAL chunks = TOP_SNIPPETS(content, "a", {"type": "semantic", "num_snippets": 100, "order": "none"})
+| STATS avg_chunks = AVG(MV_COUNT(chunks)), max_chunks = MAX(MV_COUNT(chunks))
+```
+
+For circuit breaker trips, compare `tripped` in `GET _nodes/stats/breaker` before and after the run.
+
+#### Parameters
+
+- `semantic_chunks_doc_count` (default: `100000`): documents to index, taken from the start of the corpus. Must be a multiple of `semantic_chunks_bulk_size`.
+- `semantic_chunks_bulk_size` (default: `100`) and `semantic_chunks_bulk_request_timeout` (default: `600` seconds): indexing, which is limited by the ML node. Indexing always uses one client.
+- `semantic_chunks_number_of_shards` (default: `6`) and `number_of_replicas` (default: `0`).
+- `semantic_chunks_query_seed` (default: `0`): seed for sampling queries, shared by every operation so paired operations run the same query sequence.
+- `semantic_chunks_clients` (default: `[1, 8]`) and `semantic_chunks_fetch_phase` (default: true unless serverless).
+- `snapshot_repo_name` (default: `wiki-semantic`), `snapshot_repo_type` (default: `fs`), `snapshot_repo_settings` (default: `{"location": "wiki_semantic_snapshots"}`) and `snapshot_name` (default: `wiki-semantic-first-<semantic_chunks_doc_count>`).
+- `warmup_iterations` (default: `100`), `iterations` (default: `500`) and `profile_iterations` (default: `100`): per client and operation, as in `esql-full-text-functions`.
 
 ### License
 

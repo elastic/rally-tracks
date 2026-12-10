@@ -1,0 +1,28 @@
+{#- Included once per index by operations/semantic-chunks.json, which sets semantic_inference_id first. -#}
+{
+  "settings": {
+    "index": {
+      "number_of_shards": {{ semantic_chunks_number_of_shards | default(6) | int }},
+      "number_of_replicas": {{ number_of_replicas | default(0) | int }}
+    }
+  },
+  "mappings": {
+    "properties": {
+      "title": {
+        "type": "text"
+      },
+      "content": {
+        "type": "semantic_text",
+        "inference_id": {{ semantic_inference_id | tojson }}
+      },
+      "namespace": {
+        "ignore_above": 1024,
+        "type": "keyword"
+      },
+      "redirect": {
+        "ignore_above": 1024,
+        "type": "keyword"
+      }
+    }
+  }
+}

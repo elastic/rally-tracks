@@ -80,6 +80,7 @@
     "visit-percentage": {{p_search_ops[i][3]}},
   {%- endif -%}
   "oversample-rescore": {{p_search_ops[i][2]}},
+  "profile": {{ include_nodes_visited | default(false) | tojson }},
   "include-in-reporting": false,
   {%- if p_corpora | length == 1 and p_corpora[0] == "msmarco-v2_base64-10-million" -%}
     "recall-doc-set": "10m"

@@ -1,0 +1,59 @@
+{
+  "name": "nested-any",
+  "description": "Indexes a seeded collection of parents with nested children, then benchmarks ES|QL NESTED_ANY with a native, a compute, a mixed and a never-matching predicate.",
+  "default": true,
+  "schedule": [
+    {
+      "operation": "delete-index",
+      "tags": ["setup"]
+    },
+    {
+      "operation": "create-index",
+      "tags": ["setup"]
+    },
+    {
+      "name": "check-cluster-health",
+      "operation": {
+        "operation-type": "cluster-health",
+        "index": "nested_products",
+        "request-params": {
+          "wait_for_status": "{{ cluster_health | default('green') }}",
+          "wait_for_no_relocating_shards": "true"
+        },
+        "retry-until-success": true
+      },
+      "tags": ["setup"]
+    },
+    {
+      "operation": "index-nested-products",
+      "clients": {{ bulk_indexing_clients | default(4) | int }},
+      "tags": ["setup"]
+    },
+    {
+      "operation": {
+        "operation-type": "refresh",
+        "index": "nested_products"
+      },
+      "tags": ["setup"]
+    },
+    {
+      "operation": {
+        "operation-type": "force-merge",
+        "index": "nested_products",
+        "max-num-segments": {{ max_num_segments | default(1) | int }},
+        "mode": "polling",
+        "poll-period": 5
+      },
+      "tags": ["setup"]
+    }
+    {%- for query in ["nested-any-exists", "nested-any-native", "nested-any-compute", "nested-any-mixed", "nested-any-no-match"] %},
+    {
+      "operation": "{{ query }}",
+      "clients": {{ query_clients | default(1) | int }},
+      "warmup-iterations": {{ warmup_iterations | default(20) | int }},
+      "iterations": {{ query_iterations | default(100) | int }},
+      "tags": ["query"]
+    }
+    {%- endfor %}
+  ]
+}

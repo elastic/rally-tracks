@@ -838,7 +838,7 @@
       }
     },
     {
-      "name": "query-string-absent-term-leading-wildcard",
+      "name": "query-string-in-range-absent-term-leading-wildcard",
       "operation-type": "search",
       "body": {
         "query": {
@@ -857,13 +857,13 @@
       }
     },
     {
-      "name": "query-string-present-term-leading-wildcard",
+      "name": "query-string-out-of-range-absent-term-leading-wildcard",
       "operation-type": "search",
       "body": {
         "query": {
           "bool": {
             "filter": [
-              { "term": { "aws.cloudwatch.log_stream": "almondslicer" } },
+              { "term": { "aws.cloudwatch.log_stream": "0000" } },
               {
                 "query_string": {
                   "fields": ["message"],
@@ -876,32 +876,13 @@
       }
     },
     {
-      "name": "query-string-absent-single-value-terms-leading-wildcard",
+      "name": "query-string-in-range-absent-single-value-terms-leading-wildcard",
       "operation-type": "search",
       "body": {
         "query": {
           "bool": {
             "filter": [
               { "terms": { "aws.cloudwatch.log_stream": ["mmmmmmmm"] } },
-              {
-                "query_string": {
-                  "fields": ["message"],
-                  "query": "*zqxwv*"
-                }
-              }
-            ]
-          }
-        }
-      }
-    },
-    {
-      "name": "query-string-present-single-value-terms-leading-wildcard",
-      "operation-type": "search",
-      "body": {
-        "query": {
-          "bool": {
-            "filter": [
-              { "terms": { "aws.cloudwatch.log_stream": ["almondslicer"] } },
               {
                 "query_string": {
                   "fields": ["message"],

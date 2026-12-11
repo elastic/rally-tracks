@@ -28,8 +28,8 @@ The defaults give 100,000 parents with 100 children each, which is 10,000,000 ne
 
 This track allows to overwrite the following parameters using `--track-params`:
 
-* `parents` (default: 100000): Number of parent documents. Use 1000 for a smoke test.
-* `children` (default: 100): Nested children per parent.
+* `parents` (default: 100000): Number of parent documents. Use 1000 for a smoke test. `--test-mode` caps it at 100.
+* `children` (default: 100): Nested children per parent. `--test-mode` caps it at 10.
 * `native_selectivity` (default: 0.01): Probability that a child has `sku == "a"`.
 * `seed` (default: 42): Seed of the generator.
 * `bulk_size` (default: 1000): Parents per bulk request.
@@ -48,11 +48,13 @@ Deletes and recreates `nested_products`, indexes, refreshes and force merges, th
 
 | Operation | `NESTED_ANY` predicate | Measures |
 |---|---|---|
-| `nested-any-exists` | `true` | collection existence check |
-| `nested-any-native` | `items.sku == "a"` | fully native Lucene predicate |
+| `nested-any-exists` | `true` | collection existence check, run by Lucene as a nested query |
+| `nested-any-native` | `items.sku == "a"` | fully native predicate, run by Lucene as a nested query |
 | `nested-any-compute` | `items.qty * items.price > 100` | child loading plus ES\|QL evaluation |
-| `nested-any-mixed` | `items.sku == "a" AND items.qty * items.price > 100` | native and compute predicate together |
-| `nested-any-no-match` | `items.sku == "a" AND items.qty * items.price > 10000` | traversal with no match, so no early termination |
+| `nested-any-mixed` | `items.sku == "a" AND items.qty * items.price > 100` | child loading plus ES\|QL evaluation of both conjuncts; the baseline for partial pushdown |
+| `nested-any-no-match` | `items.sku == "a" AND items.qty * items.price > 10000` | child loading with no match, so no parent stops early |
+
+Only the first two predicates are pushed to Lucene. A conjunction is pushed only when every conjunct translates to a query, and `items.qty * items.price > 100` does not, so ES\|QL loads every child for `nested-any-mixed` and `nested-any-no-match` and evaluates the whole predicate, as for `nested-any-compute`. They differ from it only in how soon a parent can stop being read: at its first child that matches the whole predicate, or never. Once Elasticsearch splits the conjuncts of a `NESTED_ANY` predicate, `items.sku == "a"` filters the children in Lucene for these two operations, and comparing them against a run on a build without that split measures the gain.
 
 Indexing throughput is reported in parent documents per second; every parent carries `children` nested documents.
 

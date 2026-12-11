@@ -6,6 +6,11 @@ from esrally.track.params import ParamSource
 SKU_NATIVE = "a"
 SKU_OTHER = "b"
 
+# Test mode only shrinks corpus files, so a generated corpus has to cap itself. 100 parents with 10 children each is 1,100 Lucene
+# documents, close to the 1,000 documents test mode keeps per corpus file, and still gives each indexing client a slice.
+TEST_MODE_PARENTS = 100
+TEST_MODE_CHILDREN = 10
+
 
 def generate_parent(seed, parent_id, children, native_selectivity):
     """Builds one parent document. Each parent is seeded on its own, so the data does not depend on how many clients index it."""
@@ -35,6 +40,10 @@ class NestedProductsBulkParamSource(ParamSource):
             raise ValueError("parents, children and bulk-size must be positive")
         if not 0 <= self._native_selectivity <= 1:
             raise ValueError("native_selectivity must be between 0 and 1")
+        # esrally releases before elastic/rally#2268 have no test_mode attribute.
+        if getattr(track, "test_mode", False):
+            self._parents = min(self._parents, TEST_MODE_PARENTS)
+            self._children = min(self._children, TEST_MODE_CHILDREN)
         self._start = 0
         self._end = self._parents
         self._next = self._start

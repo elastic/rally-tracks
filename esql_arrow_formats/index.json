@@ -1,0 +1,29 @@
+{
+  "settings": {
+    "index.number_of_shards": 1,
+    "index.number_of_replicas": 0
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "@timestamp": { "type": "date", "format": "epoch_second" },
+      "message": { "type": "keyword", "index": false, "doc_values": false },
+      "clientip": { "type": "ip" },
+      "request": {
+        "type": "match_only_text",
+        "fields": {
+          "raw": { "type": "keyword", "ignore_above": 256 }
+        }
+      },
+      "status": { "type": "integer" },
+      "size": { "type": "integer" },
+      "geoip": {
+        "properties": {
+          "country_name": { "type": "keyword" },
+          "city_name": { "type": "keyword" },
+          "location": { "type": "geo_point" }
+        }
+      }
+    }
+  }
+}

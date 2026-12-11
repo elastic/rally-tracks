@@ -1,0 +1,85 @@
+{
+  "version": 2,
+  "description": "Compare end-to-end ES|QL JSON and Arrow response formats on identical HTTP log queries.",
+  "indices": [
+    {
+      "name": "logs-181998",
+      "body": "index.json"
+    }
+  ],
+  "corpora": [
+    {
+      "name": "http_logs",
+      "base-url": "https://rally-tracks.elastic.co/http_logs",
+      "documents": [
+        {
+          "target-index": "logs-181998",
+          "source-file": "documents-181998.json.bz2",
+          "document-count": 2708746,
+          "compressed-bytes": 13843641,
+          "uncompressed-bytes": 363512754
+        }
+      ]
+    }
+  ],
+  "operations": [
+    {
+      "name": "index-append",
+      "operation-type": "bulk",
+      "bulk-size": 5000
+    },
+    {
+      "name": "numeric-json",
+      "operation-type": "esql",
+      "format": "json",
+      "query": "FROM logs-181998 | SORT @timestamp, size, status | KEEP @timestamp, size, status | LIMIT 10000"
+    },
+    {
+      "name": "numeric-arrow",
+      "operation-type": "esql",
+      "format": "arrow",
+      "request-params": { "format": "arrow" },
+      "query": "FROM logs-181998 | SORT @timestamp, size, status | KEEP @timestamp, size, status | LIMIT 10000"
+    },
+    {
+      "name": "mixed-json",
+      "operation-type": "esql",
+      "format": "json",
+      "query": "FROM logs-181998 | SORT @timestamp, size, status, clientip, request.raw | KEEP @timestamp, size, status, clientip, request.raw | LIMIT 10000"
+    },
+    {
+      "name": "mixed-arrow",
+      "operation-type": "esql",
+      "format": "arrow",
+      "request-params": { "format": "arrow" },
+      "query": "FROM logs-181998 | SORT @timestamp, size, status, clientip, request.raw | KEEP @timestamp, size, status, clientip, request.raw | LIMIT 10000"
+    }
+  ],
+  "challenges": [
+    {
+      "name": "compare-formats",
+      "description": "Run identical output-heavy queries in both formats after indexing the HTTP logs corpus.",
+      "schedule": [
+        { "operation": "delete-index" },
+        { "operation": "create-index" },
+        { "operation": "index-append", "clients": 4 },
+        { "name": "refresh-after-index", "operation": "refresh" },
+        { "operation": { "operation-type": "force-merge", "max-num-segments": 1, "request-timeout": 7200 } },
+        { "name": "refresh-after-force-merge", "operation": "refresh" },
+        {
+          "operation": {
+            "operation-type": "index-stats",
+            "index": "_all",
+            "condition": { "path": "_all.total.merges.current", "expected-value": 0 },
+            "retry-until-success": true,
+            "include-in-reporting": false
+          }
+        },
+        { "operation": "numeric-json", "warmup-iterations": 20, "iterations": 100 },
+        { "operation": "numeric-arrow", "warmup-iterations": 20, "iterations": 100 },
+        { "operation": "mixed-arrow", "warmup-iterations": 20, "iterations": 100 },
+        { "operation": "mixed-json", "warmup-iterations": 20, "iterations": 100 }
+      ]
+    }
+  ]
+}

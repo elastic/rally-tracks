@@ -5,9 +5,7 @@
   indices for wide results and project only the needed columns from larger indices.
   Keep the LOOKUP JOIN filters after the join to measure optimizer pushdown. The filtered_subquery cases instead restrict the
   build side explicitly, so LEFT OUTER JOIN keeps unmatched left rows.
-  Only snapshot builds parse the syntax, so a run against a release build must set include_subquery_joins to false.
 #}
-{% set p_include_subquery_joins = (include_subquery_joins | default(true)) %}
 {% set subquery_join_types = ["left_outer", "inner"] %}
 {% set subquery_join_commands = {"left_outer": "LEFT OUTER JOIN", "inner": "INNER JOIN"} %}
 

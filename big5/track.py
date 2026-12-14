@@ -1,9 +1,12 @@
 import collections
 import random
+import zlib
 
 # Letters that are rare in natural-language and log text. A wildcard built only from these has a negligible chance of
 # matching a real term, so the expensive clause keeps matching nothing, as the benchmark intends.
 RARE_LETTERS = "zqxjkvwy"
+# Number of random characters between the two ``*``. Long enough that a collision with a real term is implausible.
+WILDCARD_LENGTH = 8
 
 
 class TermFilterLeadingWildcardParamSource:
@@ -19,7 +22,6 @@ class TermFilterLeadingWildcardParamSource:
     * ``term-value`` (mandatory): the value to filter on.
     * ``filter-type`` (default ``term``): ``term`` or ``terms`` (a single value ``terms`` filter).
     * ``field`` (default ``aws.cloudwatch.log_stream``): the keyword field to filter on.
-    * ``wildcard-length`` (default 8): number of random characters between the two ``*``.
     """
 
     # We need to stick to the param source API
@@ -32,10 +34,12 @@ class TermFilterLeadingWildcardParamSource:
         if self._filter_type not in ("term", "terms"):
             raise ValueError(f"filter-type must be 'term' or 'terms' but was [{self._filter_type}]")
         self._field = params.get("field", "aws.cloudwatch.log_stream")
-        self._wildcard_length = params.get("wildcard-length", 8)
         self._index = params.get("index") or (track.data_streams[0].name if track.data_streams else "_all")
-        # be predictably random, the seed is re-derived per client in partition()
-        self._random = random.Random(42)
+        # Be predictably random. The seed is derived from what distinguishes this operation (so each operation case gets
+        # its own sequence) and is combined with the client in partition(). zlib.crc32 is stable across processes,
+        # unlike hash().
+        self._seed = zlib.crc32(f"{self._filter_type}/{self._field}/{self._term_value}".encode())
+        self._random = random.Random(self._seed)
         # Remember the most recent wildcards so that none is repeated close enough together for the query cache to notice.
         self._recent = collections.deque(maxlen=4096)
         self._recent_set = set()
@@ -44,12 +48,12 @@ class TermFilterLeadingWildcardParamSource:
     # noinspection PyUnusedLocal
     def partition(self, partition_index, total_partitions):
         # Give every client its own stream of wildcards so that clients do not generate the same ones.
-        self._random = random.Random(42 + partition_index)
+        self._random = random.Random(self._seed + partition_index)
         return self
 
     def _wildcard(self):
         while True:
-            wildcard = "*" + "".join(self._random.choice(RARE_LETTERS) for _ in range(self._wildcard_length)) + "*"
+            wildcard = "*" + "".join(self._random.choice(RARE_LETTERS) for _ in range(WILDCARD_LENGTH)) + "*"
             if wildcard not in self._recent_set:
                 break
         if len(self._recent) == self._recent.maxlen:

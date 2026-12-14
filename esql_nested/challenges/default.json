@@ -1,8 +1,4 @@
-{
-  "name": "nested-any",
-  "description": "Indexes a seeded collection of parents with nested children, then benchmarks ES|QL NESTED_ANY with a native, a compute, a mixed and a never-matching predicate.",
-  "default": true,
-  "schedule": [
+{%- macro setup() -%}
     {
       "operation": "delete-index",
       "tags": ["setup"]
@@ -46,7 +42,10 @@
       },
       "tags": ["setup"]
     }
-    {%- for query in ["nested-any-exists", "nested-any-native", "nested-any-compute", "nested-any-mixed", "nested-any-no-match"] %},
+{%- endmacro -%}
+
+{%- macro queries(names) -%}
+    {%- for query in names %},
     {
       "operation": "{{ query }}",
       "clients": {{ query_clients | default(1) | int }},
@@ -54,6 +53,52 @@
       "iterations": {{ query_iterations | default(100) | int }},
       "tags": ["query"]
     }
-    {%- endfor %}
+    {%- endfor -%}
+{%- endmacro -%}
+
+{
+  "name": "nested-any",
+  "description": "Indexes a seeded collection of parents with nested children, then benchmarks ES|QL NESTED_ANY with native, compute, mixed and never-matching predicates and with different predicate shapes.",
+  "default": true,
+  "schedule": [
+    {{ setup() }}
+    {{- queries([
+      "nested-any-exists",
+      "nested-any-native",
+      "nested-any-compute",
+      "nested-any-mixed",
+      "nested-any-no-match",
+      "nested-any-range-native",
+      "nested-any-conjunctions-native",
+      "nested-any-conjunctions-mixed",
+      "nested-any-function",
+      "nested-any-or-native",
+      "nested-any-or-mixed",
+      "nested-any-negated",
+      "nested-any-negated-mixed",
+      "nested-any-two-predicates",
+      "nested-any-parent-filter",
+      "nested-any-limit"
+    ]) }}
+  ]
+},
+{
+  "name": "nested-expand",
+  "description": "Indexes a seeded collection of parents with nested children, then benchmarks the ES|QL NESTED_EXPAND command followed by filters, aggregations, a limit and a top N. Every query ends in an aggregation, so the response stays small.",
+  "schedule": [
+    {{ setup() }}
+    {{- queries([
+      "nested-expand-count",
+      "nested-expand-native",
+      "nested-expand-compute",
+      "nested-expand-mixed",
+      "nested-expand-no-match",
+      "nested-expand-sum",
+      "nested-expand-group-by-parent",
+      "nested-expand-group-by-child",
+      "nested-expand-limit",
+      "nested-expand-parent-filter",
+      "nested-expand-top-n"
+    ]) }}
   ]
 }

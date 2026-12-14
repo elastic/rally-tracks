@@ -1,10 +1,16 @@
 {%- macro setup() -%}
     {
-      "operation": "delete-index",
+      "operation": {
+        "operation-type": "delete-index",
+        "index": "nested_products"
+      },
       "tags": ["setup"]
     },
     {
-      "operation": "create-index",
+      "operation": {
+        "operation-type": "create-index",
+        "index": "nested_products"
+      },
       "tags": ["setup"]
     },
     {
@@ -59,7 +65,7 @@
 {
   "name": "nested-any",
   "description": "Indexes a seeded collection of parents with nested children, then benchmarks ES|QL NESTED_ANY with native, compute, mixed and never-matching predicates and with different predicate shapes.",
-  "default": true,
+  "default": false,
   "schedule": [
     {{ setup() }}
     {{- queries([
@@ -84,6 +90,7 @@
 },
 {
   "name": "nested-expand",
+  "default": false,
   "description": "Indexes a seeded collection of parents with nested children, then benchmarks the ES|QL NESTED_EXPAND command followed by filters, aggregations, a limit and a top N. Every query ends in an aggregation, so the response stays small.",
   "schedule": [
     {{ setup() }}

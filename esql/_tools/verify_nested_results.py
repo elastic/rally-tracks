@@ -2,12 +2,11 @@
 
 Run it against a cluster that holds the index created by the track, with the same parameters that the track was run with:
 
-    python esql_nested/_tools/verify_results.py --parents 1000 --children 100 --native-selectivity 0.01 --seed 42
+    python esql/_tools/verify_nested_results.py --parents 1000 --children 100 --native-selectivity 0.01 --seed 42
 """
 
 import argparse
 import base64
-import glob
 import heapq
 import importlib.util
 import json
@@ -157,8 +156,8 @@ def load_generator():
 
 def load_queries():
     queries = {}
-    for path in sorted(glob.glob(os.path.join(TRACK_DIR, "operations", "nested_*.json"))):
-        with open(path) as f:
+    for name in ("nested_any.json", "nested_expand.json"):
+        with open(os.path.join(TRACK_DIR, "operations", name)) as f:
             for operation in json.loads("[" + f.read() + "]"):
                 queries[operation["name"]] = operation["query"]
     return queries

@@ -1,0 +1,144 @@
+    {
+      "name": "index-nested-products",
+      "operation-type": "bulk",
+      "indices": ["nested_products"],
+      "bulk-size": {{bulk_size | default(1000)}},
+      "ingest-percentage": {{ingest_percentage | default(100)}}
+    },
+
+    {
+      "name": "nested_any_exists",
+      "operation-type": "esql",
+      "query": "FROM nested_products | WHERE NESTED_ANY(items, true) | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_any_native",
+      "operation-type": "esql",
+      "query": "FROM nested_products | WHERE NESTED_ANY(items, items.sku == \"a\") | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_any_compute",
+      "operation-type": "esql",
+      "query": "FROM nested_products | WHERE NESTED_ANY(items, items.qty * items.price > 100) | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_any_mixed",
+      "operation-type": "esql",
+      "query": "FROM nested_products | WHERE NESTED_ANY(items, items.sku == \"a\" AND items.qty * items.price > 100) | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_any_no_match",
+      "operation-type": "esql",
+      "query": "FROM nested_products | WHERE NESTED_ANY(items, items.sku == \"a\" AND items.qty * items.price > 10000) | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_any_range_native",
+      "operation-type": "esql",
+      "query": "FROM nested_products | WHERE NESTED_ANY(items, items.qty > 18 AND items.price > 45) | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_any_conjunctions_native",
+      "operation-type": "esql",
+      "query": "FROM nested_products | WHERE NESTED_ANY(items, items.sku == \"a\" AND items.qty > 10 AND items.price > 25) | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_any_conjunctions_mixed",
+      "operation-type": "esql",
+      "query": "FROM nested_products | WHERE NESTED_ANY(items, items.sku == \"a\" AND items.qty > 10 AND items.qty * items.price > 500) | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_any_function",
+      "operation-type": "esql",
+      "query": "FROM nested_products | WHERE NESTED_ANY(items, items.sku == \"a\" AND ABS(items.qty - 10) > 8) | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_any_or_native",
+      "operation-type": "esql",
+      "query": "FROM nested_products | WHERE NESTED_ANY(items, items.sku == \"a\" OR items.qty > 19) | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_any_or_mixed",
+      "operation-type": "esql",
+      "query": "FROM nested_products | WHERE NESTED_ANY(items, items.sku == \"a\" OR items.qty * items.price > 900) | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_any_negated",
+      "operation-type": "esql",
+      "query": "FROM nested_products | WHERE NOT NESTED_ANY(items, items.sku == \"a\") | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_any_negated_mixed",
+      "operation-type": "esql",
+      "query": "FROM nested_products | WHERE NOT NESTED_ANY(items, items.sku == \"a\" AND items.qty * items.price > 100) | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_any_two_predicates",
+      "operation-type": "esql",
+      "query": "FROM nested_products | WHERE NESTED_ANY(items, items.sku == \"a\") AND NESTED_ANY(items, items.qty * items.price > 900) | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_any_parent_filter",
+      "operation-type": "esql",
+      "query": "FROM nested_products | WHERE product_id < \"p2\" AND NESTED_ANY(items, items.sku == \"a\" AND items.qty * items.price > 100) | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_any_limit",
+      "operation-type": "esql",
+      "query": "FROM nested_products | WHERE NESTED_ANY(items, items.sku == \"a\" AND items.qty * items.price > 100) | LIMIT 10 | STATS c = COUNT(*)"
+    },
+
+    {
+      "name": "nested_expand_count",
+      "operation-type": "esql",
+      "query": "FROM nested_products | NESTED_EXPAND items | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_expand_native",
+      "operation-type": "esql",
+      "query": "FROM nested_products | NESTED_EXPAND items | WHERE items.sku == \"a\" | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_expand_compute",
+      "operation-type": "esql",
+      "query": "FROM nested_products | NESTED_EXPAND items | WHERE items.qty * items.price > 100 | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_expand_mixed",
+      "operation-type": "esql",
+      "query": "FROM nested_products | NESTED_EXPAND items | WHERE items.sku == \"a\" AND items.qty * items.price > 100 | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_expand_no_match",
+      "operation-type": "esql",
+      "query": "FROM nested_products | NESTED_EXPAND items | WHERE items.sku == \"a\" AND items.qty * items.price > 10000 | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_expand_sum",
+      "operation-type": "esql",
+      "query": "FROM nested_products | NESTED_EXPAND items | STATS s = SUM(items.qty * items.price)"
+    },
+    {
+      "name": "nested_expand_group_by_parent",
+      "operation-type": "esql",
+      "query": "FROM nested_products | NESTED_EXPAND items | STATS c = COUNT(*) BY product_id | STATS n = COUNT(*)"
+    },
+    {
+      "name": "nested_expand_group_by_child",
+      "operation-type": "esql",
+      "query": "FROM nested_products | NESTED_EXPAND items | STATS c = COUNT(*) BY items.sku | SORT items.sku | LIMIT 1 | KEEP c"
+    },
+    {
+      "name": "nested_expand_limit",
+      "operation-type": "esql",
+      "query": "FROM nested_products | NESTED_EXPAND items | LIMIT 1000 | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_expand_parent_filter",
+      "operation-type": "esql",
+      "query": "FROM nested_products | WHERE product_id < \"p2\" | NESTED_EXPAND items | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_expand_top_n",
+      "operation-type": "esql",
+      "query": "FROM nested_products | NESTED_EXPAND items | EVAL total = items.qty * items.price | SORT total DESC | LIMIT 10 | STATS s = SUM(total)"
+    }

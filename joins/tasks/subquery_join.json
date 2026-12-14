@@ -1,0 +1,63 @@
+{%- macro task(operation, kind, tag="") %}
+        ,{
+          "operation": "{{operation}}",
+          "tags": ["subquery", "join", "{{kind}}"{% if tag %}, "{{tag}}"{% endif %}],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 5,
+          "iterations": 10
+        }
+{%- endmacro %}
+
+{%- for jt in subquery_join_types %}
+  {%- set prefix = "esql_" ~ jt ~ "_join_subquery_" %}
+  {%- for size in (["100k"] if nightly else ["1k", "100k"]) %}
+    {%- set index_prefix = prefix ~ size ~ "_" %}
+    {{- task(index_prefix ~ "keys_limit1", jt, "limit1") }}
+    {{- task(index_prefix ~ "keys_limit1000", jt, "limit1000") }}
+    {{- task(index_prefix ~ "keys_limit10000", jt, "limit10000") }}
+    {{- task(index_prefix ~ "keys_keep_limit10000", jt, "limit10000") }}
+    {{- task(index_prefix ~ "keys_sort_limit10000", jt, "limit10000") }}
+    {{- task(index_prefix ~ "keys_where_limit1000", jt, "limit1000") }}
+    {{- task(index_prefix ~ "keys_where_all_matching_like_limit1000", jt) }}
+    {{- task(index_prefix ~ "keys_where_all_matching_concat_like_limit1000", jt) }}
+    {%- if size == "1k" or large or nightly %}
+      {{- task(index_prefix ~ "keys_where_no_match", jt) }}
+      {{- task(index_prefix ~ "keys_where_few_matching_like_limit1000", jt) }}
+      {{- task(index_prefix ~ "keys_where_few_matching_concat_like_limit1000", jt) }}
+      {{- task(index_prefix ~ "keys_where_not_matching_equals", jt) }}
+      {{- task(index_prefix ~ "keys_where_one_matching_equals", jt) }}
+    {%- endif %}
+    {{- task(index_prefix ~ "keys_filtered_subquery_few_matching_limit1000", jt) }}
+    {{- task(index_prefix ~ "two_keys", jt) }}
+    {{- task(index_prefix ~ "two_keys_where_one_matching_equals", jt) }}
+  {%- endfor %}
+  {%- if not nightly %}
+    {{- task(prefix ~ "1k_100k_200k_500k", jt) }}
+  {%- endif %}
+  {{- task(prefix ~ "limit10_expanding10000_filter1", jt) }}
+  {%- if large %}
+    {{- task(prefix ~ "limit50_expanding10000_filter1", jt) }}
+  {%- endif %}
+  {%- for filter in [10, 100, 1000, 5000] %}
+    {{- task(prefix ~ "expanding10000_filter" ~ filter, jt) }}
+  {%- endfor %}
+  {{- task(prefix ~ "expanding10000_two_keys", jt) }}
+  {{- task(prefix ~ "expanding10000_two_keys_filter1000", jt) }}
+  {%- for keys in ["one_key", "two_keys", "three_keys"] %}
+    {{- task(prefix ~ "1k_100k_200k_" ~ keys ~ "_count", jt) }}
+    {{- task(prefix ~ "1k_100k_200k_" ~ keys ~ "_filter_count", jt) }}
+  {%- endfor %}
+{%- endfor %}
+
+{{- task("esql_inner_join_subquery_100k_keys_count", "inner", "subquery_baseline") }}
+{{- task("esql_inner_join_subquery_100k_keys_payload_count", "inner", "subquery_baseline") }}
+{{- task("esql_inner_join_subquery_100k_keys_payload_count_batch1", "inner", "subquery_baseline") }}
+{{- task("esql_left_outer_join_subquery_build_100k_limit1000", "left_outer", "subquery_baseline") }}
+{{- task("esql_left_outer_join_subquery_build_1M_limit1000", "left_outer", "subquery_baseline") }}
+{{- task("esql_inner_join_subquery_prefilter_50_keys", "inner", "subquery_baseline") }}
+{{- task("esql_inner_join_subquery_prefilter_200_keys", "inner", "subquery_baseline") }}
+{{- task("esql_inner_join_subquery_postfilter_50_keys", "inner", "subquery_baseline") }}
+{{- task("esql_left_outer_join_subquery_postfilter_50_keys", "left_outer", "subquery_baseline") }}
+{{- task("esql_in_subquery_100k_keys_count", "in_subquery", "subquery_baseline") }}
+{{- task("esql_left_outer_join_subquery_100k_group_count_sum", "left_outer", "subquery_baseline") }}
+{{- task("esql_inline_stats_100k_group_count_sum", "inline_stats", "subquery_baseline") }}

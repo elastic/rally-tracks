@@ -294,5 +294,10 @@
           "warmup-iterations": 5,
           "iterations": 20
         }
+{%- if p_include_subquery_joins %}
+  {%- with nightly=true, large=false %}
+    {%- include "tasks/subquery_join.json" %}
+  {%- endwith %}
+{%- endif %}
       ]
     }

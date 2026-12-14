@@ -48,8 +48,21 @@ This track allows to overwrite the following parameters using `--track-params`:
 * `include_non_serverless_index_settings` (default: true for non-serverless clusters, false for serverless clusters): Whether to include non-serverless index settings.
 * `auto_expand_replicas` (default: "0-all"): Set the auto_expand_replicas behaviour for lookup indices. Only applied on non-serverless clusters (or serverless operator), as the setting is not allowed on Serverless.
 * `query_clients` (default 1): number of queries to be run in parallel
+* `include_subquery_joins` (default: true): Run `LEFT OUTER JOIN` and `INNER JOIN` on subqueries and their comparison tasks after the LOOKUP JOIN queries. Set this to false for release builds that do not support subquery joins.
 * `project_routing` (optional): a full ES|QL project routing expression (Lucene syntax). When set, `SET project_routing="<expr>";` is prepended to every ES|QL query. When unset (default), queries run unchanged. Examples: `_alias:my-project`, `_alias:p1,p2`, `_alias:_origin`, `_alias:*`.
 
+
+### Subquery JOIN baselines
+
+After setup, use `--include-tasks=tag:subquery` for the full set or `--include-tasks=tag:subquery_baseline` for the comparisons below. Compare the same task across builds with the same data, heap, shard layout and client count. Use at least one million base documents (`ingest_percentage:10` or higher) for the build-size comparison. Test mode checks the queries, not the performance differences.
+
+| Task name fragment | What to compare |
+|---|---|
+| `100k_keys_count`, `100k_keys_payload_count`, `100k_keys_payload_count_batch1` | The INNER JOIN counts only rows or reads four right-side columns. `batch1` repeats the payload query with one shard per batch to expose repeated table builds and column copies. Use multiple base shards per node and leave `max_concurrent_shards_per_node` at its default for the other tasks. |
+| `build_100k_limit1000`, `build_1M_limit1000` | Both return at most 1,000 rows. The larger build has repeated keys and makes parallel hash construction more visible. |
+| `prefilter_50_keys`, `postfilter_50_keys` | The INNER JOIN with the filter inside the subquery is the reference for both post-join filters. The predicate rejects nulls, so the LEFT OUTER and INNER results agree. |
+| `prefilter_50_keys`, `prefilter_200_keys` | The indexed left key permits a runtime filter. These build sides fall on opposite sides of the default 100-key threshold. |
+| `100k_keys_count`, `100k_group_count_sum` | Compare INNER JOIN with `IN` on unique keys, and LEFT OUTER JOIN on grouped counts with `INLINE STATS`. The comparisons exercise unique-key lookups rather than the duplicate-capable JOIN path. |
 
 ### License
 

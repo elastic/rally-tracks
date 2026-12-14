@@ -142,6 +142,21 @@
       "iterations": {{ iterations | default(1000) }}
     },
     {
+      "operation": "query-string-in-range-absent-term-leading-wildcard",
+      "warmup-iterations": {{ warmup_iterations | default(100) }},
+      "iterations": {{ iterations | default(1000) }}
+    },
+    {
+      "operation": "query-string-out-of-range-absent-term-leading-wildcard",
+      "warmup-iterations": {{ warmup_iterations | default(100) }},
+      "iterations": {{ iterations | default(1000) }}
+    },
+    {
+      "operation": "query-string-in-range-absent-single-value-terms-leading-wildcard",
+      "warmup-iterations": {{ warmup_iterations | default(100) }},
+      "iterations": {{ iterations | default(1000) }}
+    },
+    {
       "operation": "sort_keyword_can_match_shortcut",
       "warmup-iterations": {{ warmup_iterations | default(100) }},
       "iterations": {{ iterations | default(1000) }}

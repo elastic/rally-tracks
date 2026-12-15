@@ -33,7 +33,8 @@
         "index": true,
         "similarity": "dot_product",
         "index_options": {
-          "type": {{ vector_index_type | default("int8_hnsw") | tojson }}
+          "type": {{ vector_index_type | default("int8_hnsw") | tojson }}{% if vector_index_quantization_type is defined %},
+          "quantization_type": {{ vector_index_quantization_type | tojson }}{% endif %}
         }
       }
     }

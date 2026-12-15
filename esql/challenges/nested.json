@@ -283,19 +283,16 @@
       ]
     }
 ,
-{% set matrix_child_counts = [1, 10, 50, 100, 1000, 10000] %}
-{% set matrix_selectivities = [0, 10, 50, 100] %}
-{% set matrix_positions = ["early", "late"] %}
     {
       "name": "esql_nested_matrix",
-      "description": "Indexes parents whose nested children vary in count (1 to 10,000), in the share of children that match items.sku == \"a\" and in where those children sit, then benchmarks ES|QL NESTED_ANY with native, compute and mixed predicates on each group.",
+      "description": "Indexes parents whose nested children vary in count (most 20 to 100, the rest spread up to 10,000), in the share of children that match items.sku == \"a\" and in where those children sit, then benchmarks ES|QL NESTED_ANY by child count range, selectivity and position, and NESTED_EXPAND on the largest parents.",
       "default": false,
       "schedule": [
         {{ setup("nested_matrix", "index-nested-matrix") }}
-{% for child_count in matrix_child_counts %}
+{% for label in ["lt20", "20_100", "100_1000", "1000_5000", "gte5000"] %}
 {% for shape in ["native", "compute", "mixed"] %}
         {
-          "operation": "nested_matrix_children_{{ child_count }}_{{ shape }}",
+          "operation": "nested_matrix_children_{{ label }}_{{ shape }}",
           "tags": ["esql_nested_matrix"],
           "clients": {{query_clients | default(1)}},
           "warmup-iterations": 20,
@@ -303,7 +300,7 @@
         },
 {% endfor %}
 {% endfor %}
-{% for selectivity in matrix_selectivities %}
+{% for selectivity in [0, 1, 10, 50, 100] %}
 {% for shape in ["native", "mixed"] %}
         {
           "operation": "nested_matrix_selectivity_{{ selectivity }}_{{ shape }}",
@@ -314,8 +311,7 @@
         },
 {% endfor %}
 {% endfor %}
-{% for position in matrix_positions %}
-{% set position_last = loop.last %}
+{% for position in ["early", "late", "random"] %}
 {% for shape in ["native", "mixed"] %}
         {
           "operation": "nested_matrix_position_{{ position }}_{{ shape }}",
@@ -323,7 +319,19 @@
           "clients": {{query_clients | default(1)}},
           "warmup-iterations": 20,
           "iterations": {{query_iterations | default(100)}}
-        }{% if not (position_last and loop.last) %},{% endif %}
+        },
+{% endfor %}
+{% endfor %}
+{% for label in ["gte1000", "gte5000"] %}
+{% set label_last = loop.last %}
+{% for kind in ["count", "native"] %}
+        {
+          "operation": "nested_matrix_expand_{{ label }}_{{ kind }}",
+          "tags": ["esql_nested_matrix"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        }{% if not (label_last and loop.last) %},{% endif %}
 {% endfor %}
 {% endfor %}
       ]

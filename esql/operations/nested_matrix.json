@@ -1,11 +1,12 @@
 {% set matrix_bulk_size = (bulk_size | default(50)) %}
 {% set matrix_shapes = [("native", "items.sku == \\\"a\\\""), ("compute", "items.qty * items.price > 100"), ("mixed", "items.sku == \\\"a\\\" AND items.qty * items.price > 100")] %}
-{% set matrix_child_counts = [1, 10, 50, 100, 1000, 10000] %}
-{% set matrix_selectivities = [(0, "absent"), (10, "random"), (50, "random"), (100, "all")] %}
-{% set matrix_positions = ["early", "late"] %}
+{% set matrix_child_ranges = [("lt20", "child_count < 20"), ("20_100", "child_count >= 20 AND child_count <= 100"), ("100_1000", "child_count > 100 AND child_count < 1000"), ("1000_5000", "child_count >= 1000 AND child_count < 5000"), ("gte5000", "child_count >= 5000")] %}
+{% set matrix_selectivities = [(0, "absent"), (1, "random"), (10, "random"), (50, "random"), (100, "all")] %}
+{% set matrix_positions = ["early", "late", "random"] %}
+{% set matrix_large_ranges = [("gte1000", "child_count >= 1000"), ("gte5000", "child_count >= 5000")] %}
 
-{%- macro matrix_query(child_count, selectivity, position, predicate) -%}
-FROM nested_matrix | WHERE child_count == {{ child_count }} AND selectivity == {{ selectivity }} AND position == \"{{ position }}\" AND NESTED_ANY(items, {{ predicate }}) | STATS c = COUNT(*)
+{%- macro nested_any_query(condition, predicate) -%}
+FROM nested_matrix | WHERE {{ condition }} AND NESTED_ANY(items, {{ predicate }}) | STATS c = COUNT(*)
 {%- endmacro -%}
 
     {
@@ -16,12 +17,12 @@ FROM nested_matrix | WHERE child_count == {{ child_count }} AND selectivity == {
       "ingest-percentage": {{ingest_percentage | default(100)}}
     },
 
-{% for child_count in matrix_child_counts %}
+{% for label, range in matrix_child_ranges %}
 {% for shape, predicate in matrix_shapes %}
     {
-      "name": "nested_matrix_children_{{ child_count }}_{{ shape }}",
+      "name": "nested_matrix_children_{{ label }}_{{ shape }}",
       "operation-type": "esql",
-      "query": "{{ matrix_query(child_count, 1, "random", predicate) }}"
+      "query": "{{ nested_any_query(range ~ " AND selectivity == 1 AND position == \\\"random\\\"", predicate) }}"
     },
 {% endfor %}
 {% endfor %}
@@ -31,18 +32,31 @@ FROM nested_matrix | WHERE child_count == {{ child_count }} AND selectivity == {
     {
       "name": "nested_matrix_selectivity_{{ selectivity }}_{{ shape }}",
       "operation-type": "esql",
-      "query": "{{ matrix_query(1000, selectivity, position, predicate) }}"
+      "query": "{{ nested_any_query("selectivity == " ~ selectivity ~ " AND position == \\\"" ~ position ~ "\\\"", predicate) }}"
     },
 {% endfor %}
 {% endfor %}
 
 {% for position in matrix_positions %}
-{% set position_last = loop.last %}
 {% for shape, predicate in matrix_shapes if shape != "compute" %}
     {
       "name": "nested_matrix_position_{{ position }}_{{ shape }}",
       "operation-type": "esql",
-      "query": "{{ matrix_query(1000, 1, position, predicate) }}"
-    }{% if not (position_last and loop.last) %},{% endif %}
+      "query": "{{ nested_any_query("child_count >= 1000 AND selectivity == 1 AND position == \\\"" ~ position ~ "\\\"", predicate) }}"
+    },
 {% endfor %}
+{% endfor %}
+
+{% for label, range in matrix_large_ranges %}
+{% set range_last = loop.last %}
+    {
+      "name": "nested_matrix_expand_{{ label }}_count",
+      "operation-type": "esql",
+      "query": "FROM nested_matrix | WHERE {{ range }} | NESTED_EXPAND items | STATS c = COUNT(*)"
+    },
+    {
+      "name": "nested_matrix_expand_{{ label }}_native",
+      "operation-type": "esql",
+      "query": "FROM nested_matrix | WHERE {{ range }} | NESTED_EXPAND items | WHERE items.sku == \"a\" | STATS c = COUNT(*)"
+    }{% if not range_last %},{% endif %}
 {% endfor %}

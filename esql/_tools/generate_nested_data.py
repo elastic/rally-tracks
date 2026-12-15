@@ -8,11 +8,11 @@ Generate corpus files for the ES|QL nested benchmark.
 
 `--corpus matrix` writes the same pair for the nested_matrix index, whose parents vary in child count, in the share of
 children that match items.sku == "a" and in where those children sit:
-  nested_matrix.json.bz2        66 groups x 100 parents = 6,600 parents (12,277,100 nested documents)
+  nested_matrix.json.bz2        25,000 parents
   nested_matrix-1k.json.bz2     first 1,000 parents (Rally --test-mode)
 
 Each parent is seeded on its own, so the -1k file holds the same documents as the first 1,000 lines of the full file.
-Matrix parents cycle through the groups, so the -1k file covers every group.
+Matrix parents cycle through the selectivity groups, so the -1k file covers every group.
 """
 
 import argparse
@@ -27,10 +27,14 @@ N_CHILDREN = 100
 NATIVE_SELECTIVITY = 0.01
 DEFAULT_SEED = 42
 
-MATRIX_CHILD_COUNTS = (1, 10, 50, 100, 1_000, 10_000)
+MATRIX_PARENTS = 25_000
+MATRIX_BULK_SHARE = 0.6
+MATRIX_BULK_MEAN = 60
+MATRIX_BULK_STDDEV = 20
+MATRIX_BULK_RANGE = (20, 100)
+MATRIX_MAX_CHILDREN = 10_000
 MATRIX_PARTIAL_SELECTIVITIES = (1, 10, 50)
 MATRIX_POSITIONS = ("early", "late", "random")
-MATRIX_PARENTS_PER_GROUP = 100
 
 SKU_NATIVE = "a"
 SKU_OTHER = "b"
@@ -62,18 +66,16 @@ def generate_parent(seed: int, parent_id: int, children: int, native_selectivity
     return {"product_id": f"p{parent_id}", "items": items}
 
 
-def matrix_groups() -> list[tuple[int, int, str]]:
+def matrix_groups() -> list[tuple[int, str]]:
     """
-    The (child_count, selectivity, position) groups of the matrix corpus. Selectivity is the percentage of children with
-    sku "a"; 0 has position "absent" and 100 has position "all", the partial selectivities come in every position.
+    The (selectivity, position) groups of the matrix corpus. Selectivity is the percentage of children with sku "a";
+    0 has position "absent" and 100 has position "all", the partial selectivities come in every position.
     """
-    groups = []
-    for child_count in MATRIX_CHILD_COUNTS:
-        groups.append((child_count, 0, "absent"))
-        for selectivity in MATRIX_PARTIAL_SELECTIVITIES:
-            for position in MATRIX_POSITIONS:
-                groups.append((child_count, selectivity, position))
-        groups.append((child_count, 100, "all"))
+    groups = [(0, "absent")]
+    for selectivity in MATRIX_PARTIAL_SELECTIVITIES:
+        for position in MATRIX_POSITIONS:
+            groups.append((selectivity, position))
+    groups.append((100, "all"))
     return groups
 
 
@@ -87,13 +89,29 @@ def matching_children(child_count: int, selectivity: int) -> int:
     return max(1, round(child_count * selectivity / 100))
 
 
+def matrix_child_count(rng: random.Random) -> int:
+    """
+    60% of parents get a normally distributed count around 60 within 20..100; the others get a count that is
+    log-uniform over 1..10,000, so every decade up to 10,000 has the same number of them.
+    """
+    if rng.random() < MATRIX_BULK_SHARE:
+        low, high = MATRIX_BULK_RANGE
+        while True:
+            count = round(rng.gauss(MATRIX_BULK_MEAN, MATRIX_BULK_STDDEV))
+            if low <= count <= high:
+                return count
+    return min(MATRIX_MAX_CHILDREN, max(1, round(10 ** rng.uniform(0, 4))))
+
+
 def generate_matrix_parent(seed: int, parent_id: int) -> dict:
     """
-    Build one parent of the matrix corpus. The parent belongs to group `parent_id % len(groups)`. Its matching children
-    are the first ones ("early"), the last ones ("late"), or at seeded random places ("random").
+    Build one parent of the matrix corpus. The parent belongs to selectivity group `parent_id % len(groups)` and draws
+    its child count from `matrix_child_count`. Its matching children are the first ones ("early"), the last ones
+    ("late"), or at seeded random places ("random").
     """
-    child_count, selectivity, position = MATRIX_GROUPS[parent_id % len(MATRIX_GROUPS)]
+    selectivity, position = MATRIX_GROUPS[parent_id % len(MATRIX_GROUPS)]
     rng = random.Random(f"{seed}:matrix:{parent_id}")
+    child_count = matrix_child_count(rng)
     matches = matching_children(child_count, selectivity)
     if position == "early":
         matching = set(range(matches))
@@ -135,8 +153,7 @@ def main() -> None:
     ap.add_argument(
         "--n-parents",
         type=int,
-        help=f"Parents in the full corpus file (default {N_PARENTS_FULL:,} for products, "
-        f"{MATRIX_PARENTS_PER_GROUP * len(MATRIX_GROUPS):,} for matrix)",
+        help=f"Parents in the full corpus file (default {N_PARENTS_FULL:,} for products, {MATRIX_PARENTS:,} for matrix)",
     )
     ap.add_argument(
         "--n-test-parents", type=int, default=N_PARENTS_TEST, help=f"Parents in the test-mode (-1k) file (default {N_PARENTS_TEST:,})"
@@ -158,7 +175,7 @@ def main() -> None:
             return generate_parent(args.seed, parent_id, args.children, args.native_selectivity)
 
     else:
-        n_parents = MATRIX_PARENTS_PER_GROUP * len(MATRIX_GROUPS) if args.n_parents is None else args.n_parents
+        n_parents = MATRIX_PARENTS if args.n_parents is None else args.n_parents
 
         def make_parent(parent_id):
             return generate_matrix_parent(args.seed, parent_id)

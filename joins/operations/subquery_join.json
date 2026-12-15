@@ -222,7 +222,7 @@
       "body": { "accept_pragma_risks": true, "pragma": { "max_concurrent_shards_per_node": {{max_concurrent_shards_per_node | default(10)}} } }
     },
 
-{# The indexed left key and unrestricted scan let a runtime terms filter skip nonmatches. Bracket the 100-key threshold. #}
+{# Keep the probe side unfiltered to isolate the effect of build-side selectivity on the indexed probe scan. #}
     {
       "name": "esql_inner_join_subquery_prefilter_50_keys",
       "operation-type": "esql",

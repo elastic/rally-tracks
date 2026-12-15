@@ -1,0 +1,48 @@
+{% set matrix_bulk_size = (bulk_size | default(50)) %}
+{% set matrix_shapes = [("native", "items.sku == \\\"a\\\""), ("compute", "items.qty * items.price > 100"), ("mixed", "items.sku == \\\"a\\\" AND items.qty * items.price > 100")] %}
+{% set matrix_child_counts = [1, 10, 50, 100, 1000, 10000] %}
+{% set matrix_selectivities = [(0, "absent"), (10, "random"), (50, "random"), (100, "all")] %}
+{% set matrix_positions = ["early", "late"] %}
+
+{%- macro matrix_query(child_count, selectivity, position, predicate) -%}
+FROM nested_matrix | WHERE child_count == {{ child_count }} AND selectivity == {{ selectivity }} AND position == \"{{ position }}\" AND NESTED_ANY(items, {{ predicate }}) | STATS c = COUNT(*)
+{%- endmacro -%}
+
+    {
+      "name": "index-nested-matrix",
+      "operation-type": "bulk",
+      "indices": ["nested_matrix"],
+      "bulk-size": {{matrix_bulk_size}},
+      "ingest-percentage": {{ingest_percentage | default(100)}}
+    },
+
+{% for child_count in matrix_child_counts %}
+{% for shape, predicate in matrix_shapes %}
+    {
+      "name": "nested_matrix_children_{{ child_count }}_{{ shape }}",
+      "operation-type": "esql",
+      "query": "{{ matrix_query(child_count, 1, "random", predicate) }}"
+    },
+{% endfor %}
+{% endfor %}
+
+{% for selectivity, position in matrix_selectivities %}
+{% for shape, predicate in matrix_shapes if shape != "compute" %}
+    {
+      "name": "nested_matrix_selectivity_{{ selectivity }}_{{ shape }}",
+      "operation-type": "esql",
+      "query": "{{ matrix_query(1000, selectivity, position, predicate) }}"
+    },
+{% endfor %}
+{% endfor %}
+
+{% for position in matrix_positions %}
+{% set position_last = loop.last %}
+{% for shape, predicate in matrix_shapes if shape != "compute" %}
+    {
+      "name": "nested_matrix_position_{{ position }}_{{ shape }}",
+      "operation-type": "esql",
+      "query": "{{ matrix_query(1000, 1, position, predicate) }}"
+    }{% if not (position_last and loop.last) %},{% endif %}
+{% endfor %}
+{% endfor %}

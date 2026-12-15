@@ -42,7 +42,8 @@
   { "name": "unmapped_bench_partial10_dense",    "body": "unmapped_partial_mapping_p10.json" },
   { "name": "unmapped_bench_partial50_dense",    "body": "unmapped_partial_mapping_p50.json" },
   { "name": "unmapped_bench_partial90_dense",    "body": "unmapped_partial_mapping_p90.json" },
-  { "name": "nested_products",                   "body": "nested_mapping.json" }
+  { "name": "nested_products",                   "body": "nested_mapping.json" },
+  { "name": "nested_matrix",                     "body": "nested_matrix_mapping.json" }
 ],
 "corpora": [
 {% for i in range(1, n_indices) %}
@@ -181,6 +182,19 @@
       "document-count": 100000,
       "compressed-bytes": 13989515,
       "uncompressed-bytes": 317088935
+    }
+  ]
+},
+{
+  "name": "nested_matrix",
+  "base-url": "https://rally-tracks.elastic.co/esql_nested",
+  "documents": [
+    {
+      "target-index": "nested_matrix",
+      "source-file": "nested_matrix.json.bz2",
+      "document-count": 6600,
+      "compressed-bytes": 17558104,
+      "uncompressed-bytes": 385698570
     }
   ]
 }

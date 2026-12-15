@@ -1,17 +1,17 @@
 {% set p_include_non_serverless_index_settings = (include_non_serverless_index_settings | default(build_flavor != "serverless")) %}
 
-{%- macro setup() -%}
+{%- macro setup(index="nested_products", index_operation="index-nested-products") -%}
         {
           "operation": {
             "operation-type": "delete-index",
-            "index": "nested_products"
+            "index": "{{ index }}"
           },
           "tags": ["setup"]
         },
         {
           "operation": {
             "operation-type": "create-index",
-            "index": "nested_products",
+            "index": "{{ index }}",
             "settings": {%- if index_settings is defined %} {{index_settings | tojson}} {%- else %} {
               {# non-serverless-index-settings-marker-start #}{%- if build_flavor != "serverless" or serverless_operator == true -%}
                 {% if p_include_non_serverless_index_settings %}
@@ -29,7 +29,7 @@
           "name": "check-cluster-health-pre-index",
           "operation": {
             "operation-type": "cluster-health",
-            "index": "nested_products",
+            "index": "{{ index }}",
             "request-params": {
               "wait_for_status": "{{cluster_health | default('green')}}",
               "wait_for_no_relocating_shards": "true"
@@ -40,7 +40,7 @@
         },
 
         {
-          "operation": "index-nested-products",
+          "operation": "{{ index_operation }}",
           "clients": {{bulk_indexing_clients | default(4)}},
           "tags": ["setup"]
         },
@@ -49,7 +49,7 @@
           "name": "check-cluster-health-post-index",
           "operation": {
             "operation-type": "cluster-health",
-            "index": "nested_products",
+            "index": "{{ index }}",
             "request-params": {
               "wait_for_status": "{{cluster_health | default('green')}}",
               "wait_for_no_relocating_shards": "true"
@@ -61,14 +61,14 @@
         {
           "operation": {
             "operation-type": "refresh",
-            "index": "nested_products"
+            "index": "{{ index }}"
           },
           "tags": ["setup"]
         },
         {
           "operation": {
             "operation-type": "force-merge",
-            "index": "nested_products",
+            "index": "{{ index }}",
             "max-num-segments": {{max_num_segments | default(1)}},
             "mode": "polling",
             "poll-period": 5
@@ -280,5 +280,51 @@
           "warmup-iterations": 20,
           "iterations": {{query_iterations | default(100)}}
         }
+      ]
+    }
+,
+{% set matrix_child_counts = [1, 10, 50, 100, 1000, 10000] %}
+{% set matrix_selectivities = [0, 10, 50, 100] %}
+{% set matrix_positions = ["early", "late"] %}
+    {
+      "name": "esql_nested_matrix",
+      "description": "Indexes parents whose nested children vary in count (1 to 10,000), in the share of children that match items.sku == \"a\" and in where those children sit, then benchmarks ES|QL NESTED_ANY with native, compute and mixed predicates on each group.",
+      "default": false,
+      "schedule": [
+        {{ setup("nested_matrix", "index-nested-matrix") }}
+{% for child_count in matrix_child_counts %}
+{% for shape in ["native", "compute", "mixed"] %}
+        {
+          "operation": "nested_matrix_children_{{ child_count }}_{{ shape }}",
+          "tags": ["esql_nested_matrix"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+{% endfor %}
+{% endfor %}
+{% for selectivity in matrix_selectivities %}
+{% for shape in ["native", "mixed"] %}
+        {
+          "operation": "nested_matrix_selectivity_{{ selectivity }}_{{ shape }}",
+          "tags": ["esql_nested_matrix"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+{% endfor %}
+{% endfor %}
+{% for position in matrix_positions %}
+{% set position_last = loop.last %}
+{% for shape in ["native", "mixed"] %}
+        {
+          "operation": "nested_matrix_position_{{ position }}_{{ shape }}",
+          "tags": ["esql_nested_matrix"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        }{% if not (position_last and loop.last) %},{% endif %}
+{% endfor %}
+{% endfor %}
       ]
     }

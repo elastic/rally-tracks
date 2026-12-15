@@ -111,13 +111,13 @@ Every probe is paired with the identical query without `FILLNULL`, so the cost i
 
 Compare `dense` against `sparse` for the mostly-non-null vs mostly-null cost of the same probe.
 
-### `esql_nested_any` and `esql_nested_expand` challenge notes
+### `esql_nested_any`, `esql_nested_expand` and `esql_nested_matrix` challenge notes
 
 Benchmark the ES|QL `NESTED_ANY(collection, predicate)` function and the `NESTED_EXPAND` command over a corpus of parent documents with nested children ([elastic/rally-tracks#1347](https://github.com/elastic/rally-tracks/issues/1347)).
 
 `NESTED_ANY` and `NESTED_EXPAND` are registered only on snapshot builds of Elasticsearch. A release build needs the nested feature flag.
 
-The challenges delete and recreate only the index `nested_products`. Run them only against a dedicated benchmark cluster.
+`esql_nested_any` and `esql_nested_expand` delete and recreate only the index `nested_products`, and `esql_nested_matrix` only the index `nested_matrix`. Run them only against a dedicated benchmark cluster.
 
 #### Dataset
 
@@ -151,11 +151,17 @@ The script writes `nested_products.json.bz2` and `nested_products-1k.json.bz2`, 
 
 * `gs://rally-tracks/esql_nested/`
 
-Rally downloads the uploaded corpus files from `https://rally-tracks.elastic.co/esql_nested/`, as referenced by `esql/track.json`. The index mapping is `esql/nested_mapping.json`.
+`--corpus matrix` writes `nested_matrix.json.bz2` and `nested_matrix-1k.json.bz2` for `esql_nested_matrix` in the same way:
+
+```bash
+python esql/_tools/generate_nested_data.py --corpus matrix --output-dir /path/to/esql_nested
+```
+
+Rally downloads the uploaded corpus files from `https://rally-tracks.elastic.co/esql_nested/`, as referenced by `esql/track.json`. The index mappings are `esql/nested_mapping.json` and `esql/nested_matrix_mapping.json`.
 
 #### Parameters
 
-These challenges read the shared parameters above (`bulk_size`, `bulk_indexing_clients`, `number_of_shards`, `number_of_replicas`, `source_mode`, `cluster_health`, `query_clients`, `query_iterations`, `index_settings`, `include_non_serverless_index_settings`, `ingest_percentage`) with these defaults: `bulk_size` 1000 parents per request, `bulk_indexing_clients` 4, `number_of_shards` 1 and `number_of_replicas` 0. They also read:
+These challenges read the shared parameters above (`bulk_size`, `bulk_indexing_clients`, `number_of_shards`, `number_of_replicas`, `cluster_health`, `query_clients`, `query_iterations`, `index_settings`, `include_non_serverless_index_settings`, `ingest_percentage`) with these defaults: `bulk_size` 1000 parents per request (50 for `esql_nested_matrix`, whose largest parents are about 300 KB), `bulk_indexing_clients` 4, `number_of_shards` 1 and `number_of_replicas` 0. They also read:
 
 * `max_num_segments` (default: 1): Segments that the force merge before the queries leaves.
 
@@ -208,6 +214,34 @@ Indexes the same way, then runs `NESTED_EXPAND items`, which produces one row pe
 | `nested_expand_limit` | `LIMIT 1000` | a limit that stops the expansion early |
 | `nested_expand_parent_filter` | `WHERE product_id < "p2"` before the command | a filter on the parent before the expansion |
 | `nested_expand_top_n` | `EVAL total = items.qty * items.price \| SORT total DESC \| LIMIT 10` | a top N over all children |
+
+#### Challenge `esql_nested_matrix`
+
+Measures how `NESTED_ANY` scales with the number of children per parent, with the share of children that match, and with where the matching children sit. Index `nested_matrix` has the same `items` as `nested_products`, plus three parent fields that name the group of each parent:
+
+| Field | Type | Values |
+|---|---|---|
+| `child_count` | `integer` | 1, 10, 50, 100, 1,000 or 10,000 children |
+| `selectivity` | `integer` | percentage of children with `items.sku == "a"`: 0, 1, 10, 50 or 100; any value above 0 gives at least one such child |
+| `position` | `keyword` | where those children sit: `early` (first), `late` (last), `random`, `absent` (selectivity 0) or `all` (selectivity 100) |
+
+Every child count has 11 groups: selectivity 0, selectivity 1, 10 and 50 in each of the three positions, and selectivity 100. That is 66 groups of 100 parents each, 6,600 parents and 12,277,100 nested documents. Parents cycle through the groups, so the `-1k` test-mode file covers all of them. `qty` and `price` are drawn as in `nested_products`, and the largest parents hold 10,000 children, the default `index.mapping.nested_objects.limit`.
+
+Each query selects one group with a filter on the parent fields and ends in `STATS c = COUNT(*)`:
+
+```
+FROM nested_matrix | WHERE child_count == <n> AND selectivity == <s> AND position == "<p>" AND NESTED_ANY(items, <predicate>) | STATS c = COUNT(*)
+```
+
+with the predicates of `nested_any_native` (`native`), `nested_any_compute` (`compute`) and `nested_any_mixed` (`mixed`):
+
+| Operations | Group | Predicates | Measures |
+|---|---|---|---|
+| `nested_matrix_children_<n>_<predicate>`, `<n>` = 1, 10, 50, 100, 1000, 10000 | `<n>` children, selectivity 1, `random` | native, compute, mixed | cost per child as the collection grows |
+| `nested_matrix_selectivity_<s>_<predicate>`, `<s>` = 0, 10, 50, 100 | 1,000 children, selectivity `<s>` (`absent`, `random` or `all`) | native, mixed | how the share of matching children changes the work |
+| `nested_matrix_position_<p>_<predicate>`, `<p>` = early, late | 1,000 children, selectivity 1, `<p>` | native, mixed | how soon a parent can stop at its first match |
+
+Selectivity 1 at 1,000 children in the `random` position is `nested_matrix_children_1000_<predicate>`, so the selectivity and position sweeps leave it out.
 
 ### Snapshot parameters
 * `snapshot_counts` (default: `100`) - Specifies the number of back to back snapshots to issue and wait until all have completed. Applicable only to [many-shards-snapshots challenge](#many-shards-snapshots-many-shards-snapshots).

@@ -48,6 +48,11 @@
           "tags": ["setup"]
         },
         {
+          "operation": "index-lookup-100k_x10",
+          "clients": {{bulk_indexing_clients | default(8)}},
+          "tags": ["setup"]
+        },
+        {
           "operation": "index-lookup-1m",
           "clients": {{bulk_indexing_clients | default(8)}},
           "tags": ["setup"]

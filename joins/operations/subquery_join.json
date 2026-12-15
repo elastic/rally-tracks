@@ -196,7 +196,7 @@
     {
       "name": "esql_inner_join_subquery_100k_keys_count",
       "operation-type": "esql",
-      "query": "{{routing_prefix}}FROM join_base_idx | INNER JOIN (FROM lookup_idx_100000_f10) ON key_100000 | STATS COUNT(*)",
+      "query": "{{routing_prefix}}FROM join_base_idx | INNER JOIN (FROM lookup_idx_100000_f10 | KEEP key_100000) ON key_100000 | STATS COUNT(*)",
       "body": { "accept_pragma_risks": true, "pragma": { "max_concurrent_shards_per_node": {{max_concurrent_shards_per_node | default(10)}} } }
     },
 {% for batched in [false, true] %}
@@ -208,17 +208,18 @@
     },
 {% endfor %}
 
-{# A key-only build keeps the large case below the byte cap. Bound probe output independently of build size. #}
+{# A key-only build keeps the large case below the byte cap. Bound probe output independently of build size.
+   Use complete lookup corpora because a LIMIT on the sharded base index can sample different keys across runs. #}
     {
       "name": "esql_left_outer_join_subquery_build_100k_limit1000",
       "operation-type": "esql",
-      "query": "{{routing_prefix}}FROM join_base_idx | LEFT OUTER JOIN (FROM join_base_idx | KEEP key_100000 | LIMIT 100000) ON key_100000 | KEEP key_100000 | LIMIT 1000",
+      "query": "{{routing_prefix}}FROM join_base_idx | LEFT OUTER JOIN (FROM lookup_idx_100000_f10 | KEEP key_100000) ON key_100000 | KEEP key_100000 | LIMIT 1000",
       "body": { "accept_pragma_risks": true, "pragma": { "max_concurrent_shards_per_node": {{max_concurrent_shards_per_node | default(10)}} } }
     },
     {
       "name": "esql_left_outer_join_subquery_build_1M_limit1000",
       "operation-type": "esql",
-      "query": "{{routing_prefix}}FROM join_base_idx | LEFT OUTER JOIN (FROM join_base_idx | KEEP key_100000 | LIMIT 1000000) ON key_100000 | KEEP key_100000 | LIMIT 1000",
+      "query": "{{routing_prefix}}FROM join_base_idx | LEFT OUTER JOIN (FROM lookup_idx_100000_f10_x10 | KEEP key_100000) ON key_100000 | KEEP key_100000 | LIMIT 1000",
       "body": { "accept_pragma_risks": true, "pragma": { "max_concurrent_shards_per_node": {{max_concurrent_shards_per_node | default(10)}} } }
     },
 

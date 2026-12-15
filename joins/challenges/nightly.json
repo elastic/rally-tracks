@@ -58,6 +58,11 @@
           "tags": ["setup"]
         },
         {
+          "operation": "index-lookup-100k_x10",
+          "clients": {{bulk_indexing_clients | default(8)}},
+          "tags": ["setup"]
+        },
+        {
           "name": "refresh-after-index",
           "operation": "refresh",
           "tags": ["setup"]

@@ -38,7 +38,7 @@ This track allows to overwrite the following parameters using `--track-params`:
 
 * `bulk_size` (default: 10000)
 * `bulk_indexing_clients` (default: 8): Number of clients that issue bulk indexing requests.
-* `ingest_percentage` (default: 100): A number between 0 and 100 that defines how much of the document corpus should be ingested. It will be applied to the main index and to the large join indexes (ie. not to join indexes with up to 500K documents)
+* `ingest_percentage` (default: 100): Percentage of the corpus to ingest for the main index and the lookup indices with at least 1M distinct keys. The lookup indices with up to 500k distinct keys are loaded in full, including `lookup_idx_100000_f10_x10` with 1M rows.
 * `max_concurrent_shards_per_node` (default 10): A number between 1 and 100 that defines how many concurrent threads will run per query in a node
 * `number_of_replicas` (default: 1): This only applies to the main index (not to lookup indexes)
 * `number_of_shards` (default: 5): This only applies to the main index (not to lookup indexes)
@@ -55,12 +55,12 @@ This track allows to overwrite the following parameters using `--track-params`:
 
 Use an 8 GiB Elasticsearch heap to match the nightly run (`--car=8gheap` when Rally provisions Elasticsearch). On Rally's default 1 GiB heap, wide 100k-key subqueries can exceed `esql.intermediate_local_relation_max_size` even with an outer `LIMIT 1`. Lowering `ingest_percentage` does not shrink the 100k lookup index.
 
-After setup, use `--include-tasks=tag:subquery` for the full set or `--include-tasks=tag:subquery_baseline` for the comparisons below. Compare the same task across builds with the same data, heap, shard layout and client count. Use at least one million base documents (`ingest_percentage:10` or higher) for the build-size comparison. Test mode checks the queries, not the performance differences.
+After setup, use `--include-tasks=tag:subquery` for the full set or `--include-tasks=tag:subquery_baseline` for the comparisons below. Compare the same task across builds with the same data, heap, shard layout and client count. Test mode checks the queries, not the performance differences.
 
 | Task name fragment | What to compare |
 |---|---|
 | `100k_keys_count`, `100k_keys_payload_count`, `100k_keys_payload_count_batch1` | The INNER JOIN counts only rows or reads four right-side columns. `batch1` repeats the payload query with one shard per batch to expose repeated table builds and column copies. Use multiple base shards per node and leave `max_concurrent_shards_per_node` at its default for the other tasks. |
-| `build_100k_limit1000`, `build_1M_limit1000` | Compare 100k and 1M build rows with the same 1,000-row output limit. The larger input has repeated keys. Compare each task across builds to measure changes in hash construction cost. |
+| `build_100k_limit1000`, `build_1M_limit1000` | Both lookup indices contain the same 100k keys, once per key in the 100k-row build and ten times per key in the 1M-row build. Both queries limit output to 1,000 rows. Compare each task across builds to measure changes in hash construction cost. |
 | `prefilter_50_keys`, `postfilter_50_keys` | The INNER JOIN with the filter inside the subquery is the reference for both post-join filters. The predicate rejects nulls, so the LEFT OUTER and INNER results agree. |
 | `prefilter_50_keys`, `prefilter_200_keys` | Compare INNER JOIN with 50 and 200 build keys against the same indexed probe key. Use each query as a baseline for measuring the benefit of runtime filtering at that selectivity. |
 | `100k_keys_count`, `100k_group_count_sum` | Compare INNER JOIN with `IN` on unique keys, and LEFT OUTER JOIN on grouped counts with `INLINE STATS`. The comparisons exercise unique-key lookups rather than the duplicate-capable JOIN path. |

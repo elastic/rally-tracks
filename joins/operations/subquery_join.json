@@ -8,106 +8,107 @@
 #}
 {% set subquery_join_types = ["left_outer", "inner"] %}
 {% set subquery_join_commands = {"left_outer": "LEFT OUTER JOIN", "inner": "INNER JOIN"} %}
+{% set wide_subquery_sizes = {"1k": 1000, "100k": 100000} %}
 
 {% for jt in subquery_join_types %}
 {% set join_command = subquery_join_commands[jt] %}
 
-{% for i in range(2) %}
+{% for size, key_count in wide_subquery_sizes.items() %}
     {
-      "name": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_limit1",
+      "name": "esql_{{jt}}_join_subquery_{{size}}_keys_limit1",
       "operation-type": "esql",
-      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_suffix[i]}}_f10) ON key_{{key_suffix[i]}} | limit 1",
+      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_count}}_f10) ON key_{{key_count}} | limit 1",
       "body": { "accept_pragma_risks": true, "pragma": { "max_concurrent_shards_per_node": {{max_concurrent_shards_per_node | default(10)}} } }
     },
     {
-      "name": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_limit1000",
+      "name": "esql_{{jt}}_join_subquery_{{size}}_keys_limit1000",
       "operation-type": "esql",
-      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_suffix[i]}}_f10) ON key_{{key_suffix[i]}} | limit 1000",
+      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_count}}_f10) ON key_{{key_count}} | limit 1000",
       "body": { "accept_pragma_risks": true, "pragma": { "max_concurrent_shards_per_node": {{max_concurrent_shards_per_node | default(10)}} } }
     },
     {
-      "name": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_limit10000",
+      "name": "esql_{{jt}}_join_subquery_{{size}}_keys_limit10000",
       "operation-type": "esql",
-      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_suffix[i]}}_f10) ON key_{{key_suffix[i]}} | limit 10000",
+      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_count}}_f10) ON key_{{key_count}} | limit 10000",
       "body": { "accept_pragma_risks": true, "pragma": { "max_concurrent_shards_per_node": {{max_concurrent_shards_per_node | default(10)}} } }
     },
     {
-      "name": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_sort_limit10000",
+      "name": "esql_{{jt}}_join_subquery_{{size}}_keys_sort_limit10000",
       "operation-type": "esql",
-      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_suffix[i]}}_f10) ON key_{{key_suffix[i]}} | sort lookup_keyword_0 asc | limit 10000",
+      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_count}}_f10) ON key_{{key_count}} | sort lookup_keyword_0 asc | limit 10000",
       "body": { "accept_pragma_risks": true, "pragma": { "max_concurrent_shards_per_node": {{max_concurrent_shards_per_node | default(10)}} } }
     },
     {
-      "name": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_where_all_matching_like_limit1000",
+      "name": "esql_{{jt}}_join_subquery_{{size}}_keys_where_all_matching_like_limit1000",
       "operation-type": "esql",
-      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_suffix[i]}}_f10) ON key_{{key_suffix[i]}} | where lookup_keyword_0 like \"val *\" | limit 1000",
+      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_count}}_f10) ON key_{{key_count}} | where lookup_keyword_0 like \"val *\" | limit 1000",
       "body": { "accept_pragma_risks": true, "pragma": { "max_concurrent_shards_per_node": {{max_concurrent_shards_per_node | default(10)}} } }
     },
     {
-      "name": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_where_all_matching_concat_like_limit1000",
+      "name": "esql_{{jt}}_join_subquery_{{size}}_keys_where_all_matching_concat_like_limit1000",
       "operation-type": "esql",
-      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_suffix[i]}}_f10) ON key_{{key_suffix[i]}} | where concat(\"x\", lookup_keyword_0) like \"xval *\" | limit 1000",
+      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_count}}_f10) ON key_{{key_count}} | where concat(\"x\", lookup_keyword_0) like \"xval *\" | limit 1000",
       "body": { "accept_pragma_risks": true, "pragma": { "max_concurrent_shards_per_node": {{max_concurrent_shards_per_node | default(10)}} } }
     },
     {
-      "name": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_two_keys",
+      "name": "esql_{{jt}}_join_subquery_{{size}}_two_keys",
       "operation-type": "esql",
-      "query": "{{routing_prefix}}from join_base_idx | eval lookup_keyword_0.keyword = concat(\"val \", key_{{key_suffix[i]}}::keyword, \" rep 0\") | keep key_{{key_suffix[i]}}, lookup_keyword_0.keyword, @timestamp | {{join_command}} (FROM lookup_idx_{{key_suffix[i]}}_f10) ON key_{{key_suffix[i]}}, lookup_keyword_0.keyword",
+      "query": "{{routing_prefix}}from join_base_idx | eval lookup_keyword_0.keyword = concat(\"val \", key_{{key_count}}::keyword, \" rep 0\") | keep key_{{key_count}}, lookup_keyword_0.keyword, @timestamp | {{join_command}} (FROM lookup_idx_{{key_count}}_f10) ON key_{{key_count}}, lookup_keyword_0.keyword",
       "body": { "accept_pragma_risks": true, "pragma": { "max_concurrent_shards_per_node": {{max_concurrent_shards_per_node | default(10)}} } }
     },
 
     {
-      "name": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_keep_limit10000",
+      "name": "esql_{{jt}}_join_subquery_{{size}}_keys_keep_limit10000",
       "operation-type": "esql",
-      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_suffix[i]}}_f10) ON key_{{key_suffix[i]}} | keep @timestamp, lookup_keyword_0 | limit 10000",
+      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_count}}_f10) ON key_{{key_count}} | keep @timestamp, lookup_keyword_0 | limit 10000",
       "body": { "accept_pragma_risks": true, "pragma": { "max_concurrent_shards_per_node": {{max_concurrent_shards_per_node | default(10)}} } }
     },
     {
-      "name": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_where_limit1000",
+      "name": "esql_{{jt}}_join_subquery_{{size}}_keys_where_limit1000",
       "operation-type": "esql",
-      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_suffix[i]}}_f10) ON key_{{key_suffix[i]}} | where lookup_keyword_0 like \"val 1*\" | limit 1000",
+      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_count}}_f10) ON key_{{key_count}} | where lookup_keyword_0 like \"val 1*\" | limit 1000",
       "body": { "accept_pragma_risks": true, "pragma": { "max_concurrent_shards_per_node": {{max_concurrent_shards_per_node | default(10)}} } }
     },
     {
-      "name": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_where_few_matching_like_limit1000",
+      "name": "esql_{{jt}}_join_subquery_{{size}}_keys_where_few_matching_like_limit1000",
       "operation-type": "esql",
-      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_suffix[i]}}_f10) ON key_{{key_suffix[i]}} | where lookup_keyword_0 like \"val 249*\" | limit 1000",
+      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_count}}_f10) ON key_{{key_count}} | where lookup_keyword_0 like \"val 249*\" | limit 1000",
       "body": { "accept_pragma_risks": true, "pragma": { "max_concurrent_shards_per_node": {{max_concurrent_shards_per_node | default(10)}} } }
     },
     {
-      "name": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_where_few_matching_concat_like_limit1000",
+      "name": "esql_{{jt}}_join_subquery_{{size}}_keys_where_few_matching_concat_like_limit1000",
       "operation-type": "esql",
-      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_suffix[i]}}_f10) ON key_{{key_suffix[i]}} | where concat(\"x\", lookup_keyword_0) like \"xval 249*\" | limit 1000",
+      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_count}}_f10) ON key_{{key_count}} | where concat(\"x\", lookup_keyword_0) like \"xval 249*\" | limit 1000",
       "body": { "accept_pragma_risks": true, "pragma": { "max_concurrent_shards_per_node": {{max_concurrent_shards_per_node | default(10)}} } }
     },
     {
-      "name": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_where_no_match",
+      "name": "esql_{{jt}}_join_subquery_{{size}}_keys_where_no_match",
       "operation-type": "esql",
-      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_suffix[i]}}_f10) ON key_{{key_suffix[i]}} | where concat(lookup_keyword_0, \"foo\") == \"bar\"",
+      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_count}}_f10) ON key_{{key_count}} | where concat(lookup_keyword_0, \"foo\") == \"bar\"",
       "body": { "accept_pragma_risks": true, "pragma": { "max_concurrent_shards_per_node": {{max_concurrent_shards_per_node | default(10)}} } }
     },
     {
-      "name": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_where_not_matching_equals",
+      "name": "esql_{{jt}}_join_subquery_{{size}}_keys_where_not_matching_equals",
       "operation-type": "esql",
-      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_suffix[i]}}_f10) ON key_{{key_suffix[i]}} | where lookup_keyword_0 == \"non existing\"",
+      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_count}}_f10) ON key_{{key_count}} | where lookup_keyword_0 == \"non existing\"",
       "body": { "accept_pragma_risks": true, "pragma": { "max_concurrent_shards_per_node": {{max_concurrent_shards_per_node | default(10)}} } }
     },
     {
-      "name": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_where_one_matching_equals",
+      "name": "esql_{{jt}}_join_subquery_{{size}}_keys_where_one_matching_equals",
       "operation-type": "esql",
-      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_suffix[i]}}_f10) ON key_{{key_suffix[i]}} | where lookup_keyword_0 == \"val 10 rep 0\"",
+      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_count}}_f10) ON key_{{key_count}} | where lookup_keyword_0 == \"val 10 rep 0\"",
       "body": { "accept_pragma_risks": true, "pragma": { "max_concurrent_shards_per_node": {{max_concurrent_shards_per_node | default(10)}} } }
     },
     {
-      "name": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_filtered_subquery_few_matching_limit1000",
+      "name": "esql_{{jt}}_join_subquery_{{size}}_keys_filtered_subquery_few_matching_limit1000",
       "operation-type": "esql",
-      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_suffix[i]}}_f10 | where lookup_keyword_0 like \"val 249*\") ON key_{{key_suffix[i]}} | limit 1000",
+      "query": "{{routing_prefix}}FROM join_base_idx | {{join_command}} (FROM lookup_idx_{{key_count}}_f10 | where lookup_keyword_0 like \"val 249*\") ON key_{{key_count}} | limit 1000",
       "body": { "accept_pragma_risks": true, "pragma": { "max_concurrent_shards_per_node": {{max_concurrent_shards_per_node | default(10)}} } }
     },
     {
-      "name": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_two_keys_where_one_matching_equals",
+      "name": "esql_{{jt}}_join_subquery_{{size}}_two_keys_where_one_matching_equals",
       "operation-type": "esql",
-      "query": "{{routing_prefix}}from join_base_idx | eval lookup_keyword_0.keyword = concat(\"val \", key_{{key_suffix[i]}}::keyword, \" rep 0\") | keep key_{{key_suffix[i]}}, lookup_keyword_0.keyword, @timestamp | {{join_command}} (FROM lookup_idx_{{key_suffix[i]}}_f10) ON key_{{key_suffix[i]}}, lookup_keyword_0.keyword | where lookup_keyword_0 == \"val 10 rep 0\"",
+      "query": "{{routing_prefix}}from join_base_idx | eval lookup_keyword_0.keyword = concat(\"val \", key_{{key_count}}::keyword, \" rep 0\") | keep key_{{key_count}}, lookup_keyword_0.keyword, @timestamp | {{join_command}} (FROM lookup_idx_{{key_count}}_f10) ON key_{{key_count}}, lookup_keyword_0.keyword | where lookup_keyword_0 == \"val 10 rep 0\"",
       "body": { "accept_pragma_risks": true, "pragma": { "max_concurrent_shards_per_node": {{max_concurrent_shards_per_node | default(10)}} } }
     },
 {% endfor %}

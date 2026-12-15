@@ -331,94 +331,94 @@
         },
 
 {% for jt in subquery_join_types %}
-{% for i in range(2) %}
+{% for size in wide_subquery_sizes %}
         {
-          "operation": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_limit1",
+          "operation": "esql_{{jt}}_join_subquery_{{size}}_keys_limit1",
           "tags": ["subquery", "join", "{{jt}}", "limit1"],
           "clients":  {{query_clients | default(1)}},
           "warmup-iterations": 5,
           "iterations": 10
         },
         {
-          "operation": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_limit1000",
+          "operation": "esql_{{jt}}_join_subquery_{{size}}_keys_limit1000",
           "tags": ["subquery", "join", "{{jt}}", "limit1000"],
           "clients":  {{query_clients | default(1)}},
           "warmup-iterations": 5,
           "iterations": 10
         },
         {
-          "operation": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_limit10000",
+          "operation": "esql_{{jt}}_join_subquery_{{size}}_keys_limit10000",
           "tags": ["subquery", "join", "{{jt}}", "limit10000"],
           "clients":  {{query_clients | default(1)}},
           "warmup-iterations": 5,
           "iterations": 10
         },
         {
-          "operation": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_keep_limit10000",
+          "operation": "esql_{{jt}}_join_subquery_{{size}}_keys_keep_limit10000",
           "tags": ["subquery", "join", "{{jt}}", "limit10000"],
           "clients":  {{query_clients | default(1)}},
           "warmup-iterations": 5,
           "iterations": 10
         },
         {
-          "operation": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_sort_limit10000",
+          "operation": "esql_{{jt}}_join_subquery_{{size}}_keys_sort_limit10000",
           "tags": ["subquery", "join", "{{jt}}", "limit10000"],
           "clients":  {{query_clients | default(1)}},
           "warmup-iterations": 5,
           "iterations": 10
         },
         {
-          "operation": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_where_limit1000",
+          "operation": "esql_{{jt}}_join_subquery_{{size}}_keys_where_limit1000",
           "tags": ["subquery", "join", "{{jt}}", "limit1000"],
           "clients":  {{query_clients | default(1)}},
           "warmup-iterations": 5,
           "iterations": 10
         },
         {
-          "operation": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_where_all_matching_like_limit1000",
+          "operation": "esql_{{jt}}_join_subquery_{{size}}_keys_where_all_matching_like_limit1000",
           "tags": ["subquery", "join", "{{jt}}"],
           "clients":  {{query_clients | default(1)}},
           "warmup-iterations": 5,
           "iterations": 10
         },
         {
-          "operation": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_where_all_matching_concat_like_limit1000",
+          "operation": "esql_{{jt}}_join_subquery_{{size}}_keys_where_all_matching_concat_like_limit1000",
           "tags": ["subquery", "join", "{{jt}}"],
           "clients":  {{query_clients | default(1)}},
           "warmup-iterations": 5,
           "iterations": 10
         },
-{% if idx_suffix[i] == "1k" %}
+{% if size == "1k" %}
         {
-          "operation": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_where_no_match",
-          "tags": ["subquery", "join", "{{jt}}"],
-          "clients":  {{query_clients | default(1)}},
-          "warmup-iterations": 5,
-          "iterations": 10
-        },
-        {
-          "operation": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_where_few_matching_like_limit1000",
+          "operation": "esql_{{jt}}_join_subquery_{{size}}_keys_where_no_match",
           "tags": ["subquery", "join", "{{jt}}"],
           "clients":  {{query_clients | default(1)}},
           "warmup-iterations": 5,
           "iterations": 10
         },
         {
-          "operation": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_where_few_matching_concat_like_limit1000",
+          "operation": "esql_{{jt}}_join_subquery_{{size}}_keys_where_few_matching_like_limit1000",
           "tags": ["subquery", "join", "{{jt}}"],
           "clients":  {{query_clients | default(1)}},
           "warmup-iterations": 5,
           "iterations": 10
         },
         {
-          "operation": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_where_not_matching_equals",
+          "operation": "esql_{{jt}}_join_subquery_{{size}}_keys_where_few_matching_concat_like_limit1000",
           "tags": ["subquery", "join", "{{jt}}"],
           "clients":  {{query_clients | default(1)}},
           "warmup-iterations": 5,
           "iterations": 10
         },
         {
-          "operation": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_where_one_matching_equals",
+          "operation": "esql_{{jt}}_join_subquery_{{size}}_keys_where_not_matching_equals",
+          "tags": ["subquery", "join", "{{jt}}"],
+          "clients":  {{query_clients | default(1)}},
+          "warmup-iterations": 5,
+          "iterations": 10
+        },
+        {
+          "operation": "esql_{{jt}}_join_subquery_{{size}}_keys_where_one_matching_equals",
           "tags": ["subquery", "join", "{{jt}}"],
           "clients":  {{query_clients | default(1)}},
           "warmup-iterations": 5,
@@ -426,21 +426,21 @@
         },
 {% endif %}
         {
-          "operation": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_keys_filtered_subquery_few_matching_limit1000",
+          "operation": "esql_{{jt}}_join_subquery_{{size}}_keys_filtered_subquery_few_matching_limit1000",
           "tags": ["subquery", "join", "{{jt}}"],
           "clients":  {{query_clients | default(1)}},
           "warmup-iterations": 5,
           "iterations": 10
         },
         {
-          "operation": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_two_keys",
+          "operation": "esql_{{jt}}_join_subquery_{{size}}_two_keys",
           "tags": ["subquery", "join", "{{jt}}"],
           "clients":  {{query_clients | default(1)}},
           "warmup-iterations": 5,
           "iterations": 10
         },
         {
-          "operation": "esql_{{jt}}_join_subquery_{{idx_suffix[i]}}_two_keys_where_one_matching_equals",
+          "operation": "esql_{{jt}}_join_subquery_{{size}}_two_keys_where_one_matching_equals",
           "tags": ["subquery", "join", "{{jt}}"],
           "clients":  {{query_clients | default(1)}},
           "warmup-iterations": 5,

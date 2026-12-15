@@ -235,6 +235,8 @@ The corpus has 25,000 parents and 11,976,660 nested documents. Each parent draws
 | 1,000 to 4,999 | 1,790 | 4,464,270 |
 | 5,000 to 10,000 | 755 | 5,522,783 |
 
+Because any selectivity above 0 gives at least one matching child, small parents match more often than their group says: at selectivity 1, parents with fewer than 20 children have 5% to 100% matching children (35% on average), parents with 20 to 100 children 1% to 5%, and larger parents about 1%. Compare `nested_matrix_children_lt20_*` with the other ranges with that in mind.
+
 Parents cycle through 11 selectivity groups: selectivity 0, selectivity 1, 10 and 50 in each of the three positions, and selectivity 100. The `-1k` test-mode file holds the first 1,000 parents and so covers every group. `qty` and `price` are drawn as in `nested_products`. The largest parents hold close to 10,000 children, the default `index.mapping.nested_objects.limit`.
 
 The `NESTED_ANY` operations select parents with a filter on the parent fields, use the predicates of `nested_any_native` (`native`), `nested_any_compute` (`compute`) and `nested_any_mixed` (`mixed`), and end in `STATS c = COUNT(*)`:

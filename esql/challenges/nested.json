@@ -281,8 +281,7 @@
           "iterations": {{query_iterations | default(100)}}
         }
       ]
-    }
-,
+    },
     {
       "name": "esql_nested_matrix",
       "description": "Indexes parents whose nested children vary in count (most 20 to 100, the rest spread up to 10,000), in the share of children that match items.sku == \"a\" and in where those children sit, then benchmarks ES|QL NESTED_ANY by child count range, selectivity and position, and NESTED_EXPAND on the largest parents.",

@@ -240,6 +240,83 @@
       "iterations": 50,
       "tags": ["string-skipper", "default-threshold", "clustered-plain"]
     },
+    {
+      "operation": "string-clustered-term-2pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["string-skipper", "ordinal-skip", "clustered"]
+    },
+    {
+      "operation": "string-clustered-terms-6pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["string-skipper", "ordinal-skip", "clustered"]
+    },
+    {
+      "operation": "string-clustered-range-23pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["string-skipper", "ordinal-skip", "clustered"]
+    },
+    {
+      "operation": "string-time-ordered-range-100pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["string-skipper", "chunk-bounds", "time-ordered"]
+    },
+    {
+      "operation": "string-time-ordered-range-50pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["string-skipper", "chunk-bounds", "time-ordered"]
+    },
+    {
+      "operation": "string-time-ordered-range-5pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["string-skipper", "chunk-bounds", "time-ordered"]
+    },
+    {
+      "operation": "string-time-ordered-prefix-3pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["string-skipper", "chunk-bounds", "time-ordered"]
+    },
+    {
+      "operation": "string-time-ordered-term",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["string-skipper", "chunk-bounds", "time-ordered"]
+    },
+    {
+      "operation": "string-time-ordered-terms-8",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["string-skipper", "chunk-bounds", "time-ordered"]
+    },
+    {
+      "operation": "string-unordered-term-1pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["string-skipper", "control", "unordered"]
+    },
+    {
+      "operation": "string-unordered-prefix-1pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["string-skipper", "control", "unordered"]
+    },
 {%- endif %}
 {%- if p_include_string_skipper_queries and p_include_esql_queries and p_mapping == "mapped" %}
     {
@@ -255,6 +332,41 @@
       "warmup-iterations": 10,
       "iterations": 50,
       "tags": ["esql", "string-skipper", "min-max"]
+    },
+    {
+      "operation": "esql_string_clustered_term_2pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["esql", "string-skipper", "ordinal-skip", "clustered"]
+    },
+    {
+      "operation": "esql_string_time_ordered_range_5pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["esql", "string-skipper", "chunk-bounds", "time-ordered"]
+    },
+    {
+      "operation": "esql_string_time_ordered_starts_with_3pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["esql", "string-skipper", "chunk-bounds", "time-ordered"]
+    },
+    {
+      "operation": "esql_string_time_ordered_term",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["esql", "string-skipper", "chunk-bounds", "time-ordered"]
+    },
+    {
+      "operation": "esql_string_unordered_term_1pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["esql", "string-skipper", "control", "unordered"]
     },
 {%- endif %}
 {%- if p_include_esql_queries and p_mapping == "mapped" %}

@@ -15,7 +15,7 @@
 # specific language governing permissions and limitations
 # under the License.
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any, Callable, TypeVar
 
 import pytest
@@ -95,8 +95,12 @@ class RepoCase:
                 gh_mock.add(
                     static_create_pending_label.method, static_create_pending_label.path, response=static_create_pending_label.response
                 )
-
-        pass
+        for pr in self.prs:
+            gh_mock.add(
+                "GET",
+                f"/repos/{self.name}/pulls/{pr.number}",
+                response=asdict(pr),
+            )
 
 
 # ---------------- Unified Interaction Case -----------------
@@ -119,7 +123,6 @@ class GHInteractionCase:
     repo: RepoCase = field(default_factory=RepoCase)
     routes: list[GHRoute] = field(default_factory=list)
     lookback_days: int = 7
-    pending_reminder_age_days: int = 7
     expected_prefetch_prs: list[dict[str, Any]] | None = field(default_factory=list)
     expected_order: list[tuple[str, str]] = field(default_factory=list)
     strict: bool = True

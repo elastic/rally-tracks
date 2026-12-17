@@ -10,6 +10,16 @@
 {% set subquery_join_commands = {"left_outer": "LEFT OUTER JOIN", "inner": "INNER JOIN"} %}
 {% set wide_subquery_sizes = {"1k": 1000, "100k": 100000} %}
 
+    {
+      "name": "set-intermediate-local-relation-max-size",
+      "operation-type": "put-settings",
+      "body": {
+        "transient": {
+          "esql.intermediate_local_relation_max_size": {{ intermediate_local_relation_max_size | default("300mb") | tojson }}
+        }
+      }
+    },
+
 {% for jt in subquery_join_types %}
 {% set join_command = subquery_join_commands[jt] %}
 

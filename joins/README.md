@@ -39,6 +39,7 @@ This track allows to overwrite the following parameters using `--track-params`:
 * `bulk_size` (default: 10000)
 * `bulk_indexing_clients` (default: 8): Number of clients that issue bulk indexing requests.
 * `ingest_percentage` (default: 100): Percentage of the corpus to ingest for the main index and the lookup indices with at least 1M distinct keys. The lookup indices with up to 500k distinct keys are loaded in full, including `lookup_idx_100000_f10_x10` with 1M rows.
+* `intermediate_local_relation_max_size` (default: `300mb`): Setup sets `esql.intermediate_local_relation_max_size` as a transient cluster setting. It applies to the whole cluster until cleared or restarted. Use `--exclude-tasks=set-intermediate-local-relation-max-size` to leave the cluster setting alone.
 * `max_concurrent_shards_per_node` (default 10): A number between 1 and 100 that defines how many concurrent threads will run per query in a node
 * `number_of_replicas` (default: 1): This only applies to the main index (not to lookup indexes)
 * `number_of_shards` (default: 5): This only applies to the main index (not to lookup indexes)
@@ -53,7 +54,7 @@ This track allows to overwrite the following parameters using `--track-params`:
 
 ### Subquery JOIN baselines
 
-Use an 8 GiB Elasticsearch heap to match the nightly run (`--car=8gheap` when Rally provisions Elasticsearch). On Rally's default 1 GiB heap, wide 100k-key subqueries can exceed `esql.intermediate_local_relation_max_size` even with an outer `LIMIT 1`. Lowering `ingest_percentage` does not shrink the 100k lookup index.
+Use an 8 GiB Elasticsearch heap to match the nightly run (`--car=8gheap` when Rally provisions Elasticsearch). Wide 100k-key subqueries materialize the entire build side even with an outer `LIMIT 1`, so setup raises the default ES|QL limit of at most `100mb`. Lowering `ingest_percentage` does not shrink the 100k lookup index.
 
 After setup, use `--include-tasks=tag:subquery` for the full set or `--include-tasks=tag:subquery_baseline` for the comparisons below. Compare the same task across builds with the same data, heap, shard layout and client count. Test mode checks the queries, not the performance differences.
 

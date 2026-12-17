@@ -261,6 +261,7 @@
       "iterations": 200,
       "tags": ["string-skipper", "ordinal-skip", "clustered"]
     },
+{%- if p_time_ordered_string_window %}
     {
       "operation": "string-time-ordered-range-100pct",
       "clients": 1,
@@ -303,6 +304,7 @@
       "iterations": 200,
       "tags": ["string-skipper", "chunk-bounds", "time-ordered"]
     },
+{%- endif %}
     {
       "operation": "string-unordered-term-1pct",
       "clients": 1,
@@ -340,6 +342,7 @@
       "iterations": 200,
       "tags": ["esql", "string-skipper", "ordinal-skip", "clustered"]
     },
+{%- if p_time_ordered_string_window %}
     {
       "operation": "esql_string_time_ordered_range_5pct",
       "clients": 1,
@@ -361,6 +364,7 @@
       "iterations": 200,
       "tags": ["esql", "string-skipper", "chunk-bounds", "time-ordered"]
     },
+{%- endif %}
     {
       "operation": "esql_string_unordered_term_1pct",
       "clients": 1,

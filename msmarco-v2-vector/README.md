@@ -80,6 +80,7 @@ This track accepts the following parameters with Rally 0.8.0+ using `--track-par
  - `include_initial_indexing` (default: true) If `true` run the initial indexing and post index sleep steps. If `false` the data should have been pre-ingested
  - `include_parallel_indexing` (default: true) Include the parallel indexing benchmark
  - `include_recall` (default: true) Include the recall benchmark
+ - `include_nodes_visited` (default: false) Report `avg_nodes_visited` and `99th_percentile_nodes_visited` in the recall results. To collect these stats, the kNN queries run during recall calculation are executed with the search profiler enabled, which adds overhead to these queries.
  - `number_of_shards` (default: 1)
  - `number_of_replicas` (default: 0)
  - `parallel_corpora` (default:"msmarco-v2_float-parallel-indexing")

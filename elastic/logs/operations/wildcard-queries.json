@@ -1,0 +1,54 @@
+{
+  "name": "wildcard-field-term",
+  "operation-type": "search",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "index": "logs-nginx.access-default",
+  "request-params": {
+    "track_total_hits": "true",
+    "request_cache": "false"
+  },
+  "body": {
+    "size": 0,
+    "query": {
+      "term": {
+        "url.path": "/blue/rest/organizations/jenkins/pipelines/Beats/pipelines/beats/branches/PR-20863/runs/3/nodes/414/steps/"
+      }
+    }
+  }
+},
+{
+  "name": "wildcard-field-wildcard",
+  "operation-type": "search",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "index": "logs-nginx.access-default",
+  "request-params": {
+    "track_total_hits": "true",
+    "request_cache": "false"
+  },
+  "body": {
+    "size": 0,
+    "query": {
+      "wildcard": {
+        "url.original": "*PR-20863/runs/3/nodes/414/steps*"
+      }
+    }
+  }
+},
+{
+  "name": "wildcard-field-regex",
+  "operation-type": "search",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "index": "logs-nginx.access-default",
+  "request-params": {
+    "track_total_hits": "true",
+    "request_cache": "false"
+  },
+  "body": {
+    "size": 0,
+    "query": {
+      "regexp": {
+        "url.original": "/blue/rest/organizations/jenkins/pipelines/Beats/pipelines/beats/branches/PR-20863/runs/3/nodes/41[0-9]/steps/"
+      }
+    }
+  }
+}

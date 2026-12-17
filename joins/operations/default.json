@@ -80,6 +80,11 @@
       "max-num-segments": 1,
       "request-timeout": 7200
     },
+    {
+      "name": "refresh-after-force-merge",
+      "operation-type": "refresh",
+      "index": "{{ lookup_indices | join(',') }}"
+    },
 
 
 {% set key_suffix=["1000", "100000", "200000", "500000", "1000000", "5000000", "100000000"] %}

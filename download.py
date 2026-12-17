@@ -9,7 +9,10 @@
 Pre-download Rally track data for offline use.
 
 Renders track.json (including Jinja2 templates) with default parameters and
-downloads every referenced corpus file. Local paths match Rally's layout:
+downloads every referenced corpus file. A track that needs other files, e.g. query
+files that its track processor downloads at prepare time, can add them to its track
+directory by defining prepare_offline_files(track, downloader, force_download) in
+its track.py. Local paths match Rally's layout:
 ~/.rally/benchmarks/data/<corpus_name>/<source-file>, except elastic/logs and
 elastic/security which use ~/.rally/benchmarks/data/<track>/<corpus_name>/<source-file>.
 
@@ -33,6 +36,7 @@ import tarfile
 from pathlib import Path
 
 try:
+    import esrally.exceptions
     import esrally.utils.opts
 except ImportError as exc:
     print("Error: Rally is required to run this script.", file=sys.stderr)
@@ -160,6 +164,34 @@ def download_file(url: str, dest: Path) -> None:
         raise DownloadError(f"download failed for {url}: {exc}") from exc
 
 
+OFFLINE_FILES_HOOK = "prepare_offline_files"
+
+
+def prepare_track_files(track_dir: Path, track_data: dict, track_params: dict, no_cache: bool) -> None:
+    """
+    Calls the track's optional prepare_offline_files(track, downloader, force_download) hook, which puts files
+    that are not corpus files into the track directory before it is added to the archive.
+
+    Only tracks whose track.py mentions the hook are loaded, so the code of other tracks (and their
+    dependencies) is never executed here.
+    """
+    plugin = track_dir / "track.py"
+    if not plugin.is_file() or OFFLINE_FILES_HOOK not in plugin.read_text():
+        return
+
+    from esrally.track.loader import Downloader, TrackSpecificationReader
+    from esrally.utils.modules import ComponentLoader
+
+    # Load the track's modules like Rally does, so that relative imports between them work.
+    (root_module,) = ComponentLoader(root_path=str(track_dir), component_entry_point="track").load()
+    hook = getattr(root_module, OFFLINE_FILES_HOOK, None)
+    if hook is None:
+        return
+    track = TrackSpecificationReader(track_params=track_params, build_flavor="oss")(track_dir.name, track_data, str(track_dir))
+    print(f"Preparing additional files of track '{track_dir.name}' …")
+    hook(track, Downloader(offline=False, test_mode=False), force_download=no_cache)
+
+
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
@@ -217,7 +249,8 @@ def main() -> None:
 
     try:
         track_data = render_track_json(track_dir, track_params)
-    except TemplateRenderError as exc:
+        prepare_track_files(track_dir, track_data, track_params, args.no_cache)
+    except (TemplateRenderError, esrally.exceptions.RallyError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         sys.exit(1)
 

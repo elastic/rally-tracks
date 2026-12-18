@@ -1,0 +1,52 @@
+{% import "rally.helpers" as rally with context %}
+{% set p_base_url = base_url | default("https://rally-tracks.elastic.co/textbench") -%}
+{% set p_lookup_base_url = lookup_base_url | default("https://rally-tracks.elastic.co/searchbench") -%}
+
+{
+  "version": 2,
+  "description": "SearchBench ES|QL full-text search workload on OTel logs, by default in columnar index mode",
+  "indices": [
+    {
+      "name": "otel_logs",
+      "body": "index.json"
+    },
+    {
+      "name": "trace_lookup",
+      "body": "trace_lookup-index.json"
+    }
+  ],
+  "corpora": [
+    {
+      "name": "textbench-corpus",
+      "base-url": "{{ p_base_url }}",
+      "documents": [
+        {
+          "target-index": "otel_logs",
+          "source-file": "otel-logs.json.zst",
+          "document-count": 1000000000,
+          "compressed-bytes": 22376439888,
+          "uncompressed-bytes": 1191982068741
+        }
+      ]
+    },
+    {
+      "name": "searchbench-trace-lookup",
+      "base-url": "{{ p_lookup_base_url }}",
+      "documents": [
+        {
+          "target-index": "trace_lookup",
+          "source-file": "trace_lookup.json.bz2",
+          "document-count": 91800359,
+          "compressed-bytes": 1592229880,
+          "uncompressed-bytes": 9522275454
+        }
+      ]
+    }
+  ],
+  "operations": [
+    {{ rally.collect(parts="operations/*.json") }}
+  ],
+  "challenges": [
+    {{ rally.collect(parts="challenges/*.json") }}
+  ]
+}

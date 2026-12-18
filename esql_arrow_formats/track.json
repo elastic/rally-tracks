@@ -32,27 +32,27 @@
       "name": "numeric-json",
       "operation-type": "esql",
       "format": "json",
-      "query": "FROM logs-181998 | SORT @timestamp, size, status | KEEP @timestamp, size, status | LIMIT 10000"
+      "query": "FROM logs-181998 | WHERE @timestamp < \"1998-04-30T20:12:00Z\" | KEEP @timestamp, size, status | LIMIT 10000"
     },
     {
       "name": "numeric-arrow",
       "operation-type": "esql",
       "format": "arrow",
       "request-params": { "format": "arrow" },
-      "query": "FROM logs-181998 | SORT @timestamp, size, status | KEEP @timestamp, size, status | LIMIT 10000"
+      "query": "FROM logs-181998 | WHERE @timestamp < \"1998-04-30T20:12:00Z\" | KEEP @timestamp, size, status | LIMIT 10000"
     },
     {
       "name": "mixed-json",
       "operation-type": "esql",
       "format": "json",
-      "query": "FROM logs-181998 | SORT @timestamp, size, status, clientip, request.raw | KEEP @timestamp, size, status, clientip, request.raw | LIMIT 10000"
+      "query": "FROM logs-181998 | WHERE @timestamp < \"1998-04-30T20:12:00Z\" | KEEP @timestamp, size, status, clientip, request.raw | LIMIT 10000"
     },
     {
       "name": "mixed-arrow",
       "operation-type": "esql",
       "format": "arrow",
       "request-params": { "format": "arrow" },
-      "query": "FROM logs-181998 | SORT @timestamp, size, status, clientip, request.raw | KEEP @timestamp, size, status, clientip, request.raw | LIMIT 10000"
+      "query": "FROM logs-181998 | WHERE @timestamp < \"1998-04-30T20:12:00Z\" | KEEP @timestamp, size, status, clientip, request.raw | LIMIT 10000"
     }
   ],
   "challenges": [

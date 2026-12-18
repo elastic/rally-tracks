@@ -32,6 +32,7 @@ class TestTrackRepository:
         "laion-1b-vector",
         "openai_vector",
         "random_vector",
+        "slice_vectors",
         "has_privileges",
         "has_privileges_bystander",
     ]

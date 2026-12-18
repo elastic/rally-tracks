@@ -1,0 +1,86 @@
+{
+  "name": "check-cluster-health",
+  "operation-type": "cluster-health",
+  "request-params": {
+    "wait_for_status": "green"
+  },
+  "retry-until-success": true,
+  "include-in-reporting": false
+},
+{
+  "name": "slice-bulk-indexing",
+  "operation-type": "bulk",
+  "param-source": "slice-bulk-param-source",
+  "dims": {{ dims | default((64 if smoke_test | default(false) else 1024)) | int }},
+  "total-docs": {{ total_docs | default((20000 if smoke_test | default(false) else 2000000)) | int }},
+  "num-slices": {{ num_slices | default((200 if smoke_test | default(false) else 1000)) | int }},
+  "slice-distribution": {{ slice_distribution | default("lognormal") | tojson }},
+  "slice-sigma": {{ slice_sigma | default(2.0) | float }},
+  "slice-pareto-alpha": {{ slice_pareto_alpha | default(1.5) | float }},
+  "slice-min-docs": {{ slice_min_docs | default(1) | int }},
+  "slice-prefix": {{ slice_prefix | default("slice-") | tojson }},
+  "ingest-order": {{ ingest_order | default("sequential") | tojson }},
+  "auto-ids": {{ auto_ids | default(false) | tojson }},
+  "num-categories": {{ num_categories | default(100) | int }},
+  "vocab-size": {{ vocab_size | default(5000) | int }},
+  "words-per-doc": {{ words_per_doc | default(20) | int }},
+  "seed": {{ seed | default(42) | int }},
+  "bulk-size": {{ index_bulk_size | default(500) | int }}
+},
+{% macro search_base() %}
+  "operation-type": "search",
+  "dims": {{ dims | default((64 if smoke_test | default(false) else 1024)) | int }},
+  "total-docs": {{ total_docs | default((20000 if smoke_test | default(false) else 2000000)) | int }},
+  "num-slices": {{ num_slices | default((200 if smoke_test | default(false) else 1000)) | int }},
+  "slice-distribution": {{ slice_distribution | default("lognormal") | tojson }},
+  "slice-sigma": {{ slice_sigma | default(2.0) | float }},
+  "slice-pareto-alpha": {{ slice_pareto_alpha | default(1.5) | float }},
+  "slice-min-docs": {{ slice_min_docs | default(1) | int }},
+  "slice-prefix": {{ slice_prefix | default("slice-") | tojson }},
+  "num-categories": {{ num_categories | default(100) | int }},
+  "vocab-size": {{ vocab_size | default(5000) | int }},
+  "seed": {{ seed | default(42) | int }},
+  "k": {{ k | default(10) | int }},
+  "num-candidates": {{ num_candidates | default(100) | int }},
+  "rescore-oversample": {{ rescore_oversample | default(-1) | float }},
+{% endmacro %}
+{% for band in ["small", "medium", "large"] %}
+{
+  "name": "knn-slice-{{ band }}",
+  "param-source": "slice-search-param-source",
+  {{ search_base() }}
+  "query-type": "knn",
+  "size-band": "{{ band }}"
+},
+{% endfor %}
+{
+  "name": "knn-slice-numeric-filter",
+  "param-source": "slice-search-param-source",
+  {{ search_base() }}
+  "query-type": "knn",
+  "slice-selection": "by-size",
+  "filter": "numeric"
+},
+{
+  "name": "knn-slice-term-filter",
+  "param-source": "slice-search-param-source",
+  {{ search_base() }}
+  "query-type": "knn",
+  "slice-selection": "by-size",
+  "filter": "term"
+},
+{
+  "name": "knn-slice-text-filter",
+  "param-source": "slice-search-param-source",
+  {{ search_base() }}
+  "query-type": "knn",
+  "slice-selection": "by-size",
+  "filter": "text"
+},
+{
+  "name": "lexical-slice",
+  "param-source": "slice-search-param-source",
+  {{ search_base() }}
+  "query-type": "lexical",
+  "slice-selection": "by-size"
+}

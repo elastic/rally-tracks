@@ -1,6 +1,6 @@
 ## SearchBench ES|QL track
 
-Rally port of the ES|QL workload of [serenedb/searchbench](https://github.com/serenedb/searchbench) (`elastic-columnar` adapter, Apache-2.0), which derives from [TextBench](https://github.com/ClickHouse/TextBench). It runs 92 queries (Q01–Q92) on an OpenTelemetry logs corpus, by default with the index in `columnar` mode (Elasticsearch 9.5+). Only the ES|QL queries are included, no query DSL.
+Rally port of the ES|QL workload of [serenedb/searchbench](https://github.com/serenedb/searchbench) (`elastic-columnar` adapter, Apache-2.0), which derives from [TextBench](https://github.com/ClickHouse/TextBench). It runs 92 queries (Q01–Q92) on an OpenTelemetry logs corpus, by default with the index in `logsdb_columnar` mode (Elasticsearch 9.5+). Only the ES|QL queries are included, no query DSL.
 
 The documents are the same as in the `textbench` track of `rally-internal-tracks` (1B documents, `https://rally-tracks.elastic.co/textbench/otel-logs.json.zst`). That corpus uses `@timestamp` where searchbench uses `Timestamp`, so the queries here use `@timestamp`.
 
@@ -56,7 +56,7 @@ The impact is small:
 
 This track allows to overwrite the following parameters using `--track-params`:
 
-* `index_mode` (default: `columnar`): Value of `index.mode` of `otel_logs`. Use `standard` to run the same workload against the stock index mode.
+* `index_mode` (default: `logsdb_columnar`): Value of `index.mode` of `otel_logs`. Use `standard` to run the same workload against the stock index mode.
 * `number_of_shards` (default: 1): Shards of `otel_logs`.
 * `number_of_replicas` (default: 0): Replicas of `otel_logs`.
 * `bulk_size` (default: 10000)

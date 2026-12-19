@@ -1,6 +1,6 @@
 {
   "settings": {
-    "index.mode": {{ index_mode | default("columnar") | tojson }},
+    "index.mode": {{ index_mode | default("logsdb_columnar") | tojson }},
     "index.number_of_shards": {{ number_of_shards | default(1) }},
     "index.number_of_replicas": {{ number_of_replicas | default(0) }},
     "index.sort.field": ["ServiceName", "@timestamp"],

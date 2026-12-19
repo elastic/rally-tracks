@@ -9,8 +9,10 @@ The documents are the same as in the `textbench` track of `rally-internal-tracks
 The query text is the same, except for `Timestamp` becoming `@timestamp`. The setup differs in these ways:
 
 * Rally bulk-indexes the `textbench` ndjson corpus. Searchbench loads parquet files with its own `ingest.py`.
+* `otel_logs` is a data stream, created from an index template (`index_template.json`). Searchbench creates a plain index from a mapping file.
+* The default index mode is `logsdb_columnar`. Searchbench uses `columnar`, because its corpus has no `@timestamp` field, which `logsdb_columnar` requires. This track maps `@timestamp`. Use `--track-params="index_mode:columnar"` for the same mode as searchbench.
 * The `otel_logs` mapping relies on the defaults of the index mode. It has no `index: false`, `index_options` or `norms` settings, and no `codec`, `refresh_interval` or cache overrides. The index sort is `ServiceName` asc, `@timestamp` desc, where searchbench sorts `Timestamp` asc. The mapping is also `dynamic: strict`.
-* The `trace_lookup` index is built from the Rally corpus, not from parquet, and its documents have no custom `_id`. It is force-merged to one segment before the queries run.
+* The `trace_lookup` index is built from the Rally corpus, not from parquet, and its documents have no custom `_id`. It is a regular index in `lookup` mode, created from its own index template. It is force-merged to one segment before the queries run.
 * Each query runs `warmup_iterations` warmup and `iterations` measured iterations. Searchbench runs three tries per query (one cold, two hot) and restarts the engine and drops the OS page cache between queries. This track does not.
 * The track runs against any cluster you give Rally. Searchbench starts its own Docker container with a fixed image and a 30 GB heap.
 
@@ -65,7 +67,6 @@ This track allows to overwrite the following parameters using `--track-params`:
 * `search_clients` (default: 1)
 * `warmup_iterations` (default: 2): Warmup iterations per query.
 * `iterations` (default: 10): Measured iterations per query.
-* `cluster_health` (default: "green")
 * `base_url` (default: `https://rally-tracks.elastic.co/textbench`): Location of the `otel_logs` corpus.
 * `lookup_base_url` (default: `https://rally-tracks.elastic.co/searchbench`): Location of the `trace_lookup` corpus.
 
@@ -83,8 +84,8 @@ Tasks are named `qNN_<task>_<filter>` after the searchbench tags, and tagged wit
 
 ### Indices
 
-* `otel_logs`: Sorted on `ServiceName` (asc) and `@timestamp` (desc). `Body` is a `text` field with a custom analyzer, all other fields rely on the defaults of the index mode.
-* `trace_lookup`: A `lookup` mode index with one document per `TraceId` that contains the service `payment`, `frontend` or `cart`, and boolean flags `has_<service>`. It is force-merged to one segment before the queries run.
+* `otel_logs`: A data stream, created from the index template in `index_template.json`. Sorted on `ServiceName` (asc) and `@timestamp` (desc). `Body` is a `text` field with a custom analyzer, all other fields rely on the defaults of the index mode.
+* `trace_lookup`: A `lookup` mode index, created from the index template in `trace_lookup_template.json` on the first bulk request, with one document per `TraceId` that contains the service `payment`, `frontend` or `cart`, and boolean flags `has_<service>`. It is force-merged to one segment before the queries run. Rally accepts either indices or data streams in a track, so `track.json` lists `trace_lookup` under `data-streams` only to give its corpus a bulk target. In Elasticsearch it is a regular index.
 
 ### Generating the `trace_lookup` corpus
 

@@ -5,23 +5,37 @@
 {
   "version": 2,
   "description": "SearchBench ES|QL full-text search workload on OTel logs, by default in logsdb_columnar index mode",
-  "indices": [
+  "composable-templates": [
     {
       "name": "otel_logs",
-      "body": "index.json"
+      "template": "index_template.json",
+      "delete-matching-indices": true,
+      "index-pattern": "otel_logs*"
     },
     {
       "name": "trace_lookup",
-      "body": "trace_lookup-index.json"
+      "template": "trace_lookup_template.json",
+      "delete-matching-indices": true,
+      "index-pattern": "trace_lookup*"
     }
   ],
+  {# Rally accepts either indices or data streams. trace_lookup is a lookup mode index: it is listed here only so that its corpus has a bulk target, and Rally loads it with create actions. #}
+  "data-streams": [
+    {
+      "name": "otel_logs"
+    },
+    {
+      "name": "trace_lookup"
+    }
+  ],
+
   "corpora": [
     {
       "name": "textbench-corpus",
       "base-url": "{{ p_base_url }}",
       "documents": [
         {
-          "target-index": "otel_logs",
+          "target-data-stream": "otel_logs",
           "source-file": "otel-logs.json.zst",
           "document-count": 1000000000,
           "compressed-bytes": 22376439888,
@@ -34,7 +48,7 @@
       "base-url": "{{ p_lookup_base_url }}",
       "documents": [
         {
-          "target-index": "trace_lookup",
+          "target-data-stream": "trace_lookup",
           "source-file": "trace_lookup.json.bz2",
           "document-count": 91800359,
           "compressed-bytes": 1592229880,

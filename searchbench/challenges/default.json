@@ -102,25 +102,39 @@
   "default": true,
   "schedule": [
     {
-      "operation": "delete-index",
-      "tags": ["setup"]
-    },
-    {
       "operation": {
-        "operation-type": "create-index"
+        "name": "delete-data-streams",
+        "operation-type": "delete-data-stream",
+        "data-stream": "otel_logs"
       },
       "tags": ["setup"]
     },
     {
-      "name": "check-cluster-health",
+      "name": "disable-dlm",
       "operation": {
-        "operation-type": "cluster-health",
-        "index": "otel_logs,trace_lookup",
-        "request-params": {
-          "wait_for_status": "{{ cluster_health | default('green') }}",
-          "wait_for_no_relocating_shards": "true"
+        "operation-type": "put-settings",
+        "body": {
+          "transient": {
+            "data_streams.lifecycle.poll_interval": "356d"
+          }
         },
-        "retry-until-success": true
+        "include-in-reporting": false
+      }
+    },
+    {
+      "operation": {
+        "name": "delete-all-templates",
+        "operation-type": "delete-composable-template"
+      },
+      "tags": ["setup"]
+    },
+    {
+      "operation": {
+        "name": "create-all-templates",
+        "operation-type": "create-composable-template",
+        "request-params": {
+          "create": "true"
+        }
       },
       "tags": ["setup"]
     },

@@ -1,0 +1,176 @@
+{% set p_search_clients = search_clients | default(1) -%}
+{% set p_warmup_iterations = warmup_iterations | default(2) -%}
+{% set p_iterations = iterations | default(10) -%}
+{# [operation, task type]; the task type is also the task tag #}
+{% set queries = [
+  ["q01_count_term", "count"],
+  ["q02_count_term", "count"],
+  ["q03_count_and", "count"],
+  ["q04_count_and", "count"],
+  ["q05_count_and", "count"],
+  ["q06_count_or", "count"],
+  ["q07_count_or", "count"],
+  ["q08_count_or", "count"],
+  ["q09_count_or_minmatch", "count"],
+  ["q10_count_phrase", "count"],
+  ["q11_count_phrase", "count"],
+  ["q12_count_phrase", "count"],
+  ["q13_count_phrase_proximity", "count"],
+  ["q14_count_phrase_or", "count"],
+  ["q15_count_phrase_and", "count"],
+  ["q16_count_regexp", "count"],
+  ["q17_count_regexp", "count"],
+  ["q18_count_regexp", "count"],
+  ["q19_count_regexp", "count"],
+  ["q20_count_prefix", "count"],
+  ["q21_count_prefix", "count"],
+  ["q22_count_fuzzy", "count"],
+  ["q23_count_fuzzy", "count"],
+  ["q24_count_fuzzy_prefix", "count"],
+  ["q25_count_like", "count"],
+  ["q26_count_like", "count"],
+  ["q27_count_like", "count"],
+  ["q28_count_and_negation", "count"],
+  ["q29_count_or_negation", "count"],
+  ["q30_count_term_window", "count"],
+  ["q31_count_and_window", "count"],
+  ["q32_count_or_window", "count"],
+  ["q33_top_k_term", "top_k"],
+  ["q34_top_k_term", "top_k"],
+  ["q35_top_k_term", "top_k"],
+  ["q36_top_k_and", "top_k"],
+  ["q37_top_k_and", "top_k"],
+  ["q38_top_k_and", "top_k"],
+  ["q39_top_k_or", "top_k"],
+  ["q40_top_k_or", "top_k"],
+  ["q41_top_k_or", "top_k"],
+  ["q42_top_k_or_minmatch", "top_k"],
+  ["q43_top_k_phrase", "top_k"],
+  ["q44_top_k_phrase", "top_k"],
+  ["q45_top_k_phrase", "top_k"],
+  ["q46_top_k_regexp", "top_k"],
+  ["q47_top_k_prefix", "top_k"],
+  ["q48_top_k_fuzzy", "top_k"],
+  ["q49_top_k_fuzzy", "top_k"],
+  ["q50_top_k_like", "top_k"],
+  ["q51_top_k_phrase_or", "top_k"],
+  ["q52_top_k_and_negation", "top_k"],
+  ["q53_top_k_and_window", "top_k"],
+  ["q54_group_by_or", "group_by"],
+  ["q55_group_by_term", "group_by"],
+  ["q56_group_by_and", "group_by"],
+  ["q57_group_by_or", "group_by"],
+  ["q58_group_by_regexp", "group_by"],
+  ["q59_group_by_fuzzy", "group_by"],
+  ["q60_group_by_or", "group_by"],
+  ["q61_group_by_term", "group_by"],
+  ["q62_group_by_and", "group_by"],
+  ["q63_group_by_phrase", "group_by"],
+  ["q64_group_by_or", "group_by"],
+  ["q65_group_by_term", "group_by"],
+  ["q66_group_by_and", "group_by"],
+  ["q67_group_by_or", "group_by"],
+  ["q68_recent_and_window", "recent"],
+  ["q69_recent_or_window", "recent"],
+  ["q70_recent_term_window", "recent"],
+  ["q71_recent_phrase_window", "recent"],
+  ["q72_recent_and_window", "recent"],
+  ["q73_recent_window", "recent"],
+  ["q74_recent_regexp_window", "recent"],
+  ["q75_recent_or_window", "recent"],
+  ["q76_recent_and_window", "recent"],
+  ["q77_recent_or_window", "recent"],
+  ["q78_recent_term_window", "recent"],
+  ["q79_recent_phrase_window", "recent"],
+  ["q80_recent_and_window", "recent"],
+  ["q81_recent_window", "recent"],
+  ["q82_recent_regexp_window", "recent"],
+  ["q83_recent_or_window", "recent"],
+  ["q84_join_term", "join"],
+  ["q85_join_or", "join"],
+  ["q86_join_phrase", "join"],
+  ["q87_join_regexp", "join"],
+  ["q88_join_and", "join"],
+  ["q89_join_or", "join"],
+  ["q90_join_and", "join"],
+  ["q91_join_term", "join"],
+  ["q92_join_prefix", "join"]
+] -%}
+{
+  "name": "esql",
+  "description": "Index the OTel logs corpus and the trace lookup index, then run the 92 SearchBench ES|QL queries",
+  "default": true,
+  "schedule": [
+    {
+      "operation": {
+        "name": "delete-data-streams",
+        "operation-type": "delete-data-stream",
+        "data-stream": "otel_logs"
+      },
+      "tags": ["setup"]
+    },
+    {
+      "name": "disable-dlm",
+      "operation": {
+        "operation-type": "put-settings",
+        "body": {
+          "transient": {
+            "data_streams.lifecycle.poll_interval": "356d"
+          }
+        },
+        "include-in-reporting": false
+      }
+    },
+    {
+      "operation": {
+        "name": "delete-all-templates",
+        "operation-type": "delete-composable-template"
+      },
+      "tags": ["setup"]
+    },
+    {
+      "operation": {
+        "name": "create-all-templates",
+        "operation-type": "create-composable-template",
+        "request-params": {
+          "create": "true"
+        }
+      },
+      "tags": ["setup"]
+    },
+    {
+      "operation": "index-otel-logs",
+      "clients": {{ bulk_indexing_clients | default(8) }},
+      "tags": ["setup"]
+    },
+    {
+      "operation": "index-trace-lookup",
+      "clients": {{ bulk_indexing_clients | default(8) }},
+      "tags": ["setup"]
+    },
+    {
+      "name": "refresh-after-index",
+      "operation": "refresh",
+      "tags": ["setup"]
+    },
+    {
+      "operation": "wait-until-merges-finish",
+      "tags": ["setup"]
+    },
+    {
+      "operation": "force-merge-trace-lookup",
+      "tags": ["setup"]
+    },
+    {
+      "operation": "refresh-trace-lookup",
+      "tags": ["setup"]
+    }{% for op, task in queries %},
+    {
+      "operation": "{{ op }}",
+      "tags": ["{{ task }}"],
+      "clients": {{ p_search_clients }},
+      "warmup-iterations": {{ p_warmup_iterations }},
+      "iterations": {{ p_iterations }}
+    }{% endfor %}
+  ]
+}

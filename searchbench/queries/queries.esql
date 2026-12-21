@@ -1,0 +1,92 @@
+FROM otel_logs | WHERE MATCH(Body, "error") | STATS count()
+FROM otel_logs | WHERE MATCH(Body, "payment") | STATS count()
+FROM otel_logs | WHERE MATCH(Body, "failed order", {"operator": "and"}) | STATS count()
+FROM otel_logs | WHERE MATCH(Body, "failed charge card cache", {"operator": "and"}) | STATS count()
+FROM otel_logs | WHERE MATCH(Body, "failed send order confirmation email service expected post", {"operator": "and"}) | STATS count()
+FROM otel_logs | WHERE MATCH(Body, "error failed", {"operator": "or"}) | STATS count()
+FROM otel_logs | WHERE MATCH(Body, "connection request conversion post", {"operator": "or"}) | STATS count()
+FROM otel_logs | WHERE MATCH(Body, "payment exception refused send confirmation email expected deadline", {"operator": "or"}) | STATS count()
+FROM otel_logs | WHERE MATCH(Body, "error failed charge cache", {"minimum_should_match": 2}) | STATS count()
+FROM otel_logs | WHERE MATCH_PHRASE(Body, "place order") | STATS count()
+FROM otel_logs | WHERE MATCH_PHRASE(Body, "failed to place order") | STATS count()
+FROM otel_logs | WHERE MATCH_PHRASE(Body, "post to email service expected 200 got 500") | STATS count()
+FROM otel_logs | WHERE QSTR("Body:\"failed order\"~2") | STATS count()
+FROM otel_logs | WHERE MATCH_PHRASE(Body, "failed to place order") OR MATCH(Body, "charge") | STATS count()
+FROM otel_logs | WHERE MATCH_PHRASE(Body, "failed to place order") AND MATCH(Body, "charge") | STATS count()
+FROM otel_logs | WHERE QSTR("Body:/charg.*/") | STATS count()
+FROM otel_logs | WHERE QSTR("Body:/ord.*/") | STATS count()
+FROM otel_logs | WHERE QSTR("Body:/conn.*/") | STATS count()
+FROM otel_logs | WHERE QSTR("Body:/c.che/") | STATS count()
+FROM otel_logs | WHERE QSTR("Body:conn*") | STATS count()
+FROM otel_logs | WHERE QSTR("Body:charg*") | STATS count()
+FROM otel_logs | WHERE QSTR("Body:connection~1") | STATS count()
+FROM otel_logs | WHERE QSTR("Body:connection~2") | STATS count()
+FROM otel_logs | WHERE QSTR("Body:connection~2") AND QSTR("Body:conn*") | STATS count()
+FROM otel_logs | WHERE QSTR("Body:conn*") | STATS count()
+FROM otel_logs | WHERE QSTR("Body:*tion") | STATS count()
+FROM otel_logs | WHERE QSTR("Body:*nnec*") | STATS count()
+FROM otel_logs | WHERE MATCH(Body, "error") AND NOT MATCH(Body, "cache") | STATS count()
+FROM otel_logs | WHERE MATCH(Body, "error failed", {"operator": "or"}) AND NOT MATCH(Body, "charge") | STATS count()
+FROM otel_logs | WHERE MATCH(Body, "error") AND @timestamp >= "2025-09-23T00:00:00" AND @timestamp <= "2025-09-23T06:00:00" | STATS count()
+FROM otel_logs | WHERE MATCH(Body, "failed") AND ServiceName == "frontend" AND @timestamp >= "2025-09-23T00:00:00" AND @timestamp <= "2025-09-23T06:00:00" | STATS count()
+FROM otel_logs | WHERE MATCH(Body, "payment exception refused send confirmation email expected deadline", {"operator": "or"}) AND @timestamp >= "2025-09-23T00:00:00" AND @timestamp <= "2025-09-23T06:00:00" | STATS count()
+FROM otel_logs METADATA _score | WHERE MATCH(Body, "charge") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100
+FROM otel_logs METADATA _score | WHERE MATCH(Body, "connection") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100
+FROM otel_logs METADATA _score | WHERE MATCH(Body, "payment") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100
+FROM otel_logs METADATA _score | WHERE MATCH(Body, "failed order", {"operator": "and"}) | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100
+FROM otel_logs METADATA _score | WHERE MATCH(Body, "failed charge card cache", {"operator": "and"}) | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100
+FROM otel_logs METADATA _score | WHERE MATCH(Body, "failed send order confirmation email service expected post", {"operator": "and"}) | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100
+FROM otel_logs METADATA _score | WHERE MATCH(Body, "error failed", {"operator": "or"}) | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100
+FROM otel_logs METADATA _score | WHERE MATCH(Body, "connection request conversion post", {"operator": "or"}) | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100
+FROM otel_logs METADATA _score | WHERE MATCH(Body, "payment exception refused send confirmation email expected deadline", {"operator": "or"}) | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100
+FROM otel_logs METADATA _score | WHERE MATCH(Body, "error failed charge cache", {"minimum_should_match": 2}) | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100
+FROM otel_logs METADATA _score | WHERE MATCH_PHRASE(Body, "place order") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100
+FROM otel_logs METADATA _score | WHERE MATCH_PHRASE(Body, "failed to place order") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100
+FROM otel_logs METADATA _score | WHERE MATCH_PHRASE(Body, "post to email service expected 200 got 500") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100
+FROM otel_logs METADATA _score | WHERE QSTR("Body:/conn.*/") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100
+FROM otel_logs METADATA _score | WHERE QSTR("Body:charg*") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100
+FROM otel_logs METADATA _score | WHERE QSTR("Body:connection~1") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100
+FROM otel_logs METADATA _score | WHERE QSTR("Body:connection~2") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100
+FROM otel_logs METADATA _score | WHERE QSTR("Body:conn*") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100
+FROM otel_logs METADATA _score | WHERE MATCH_PHRASE(Body, "failed to place order") OR MATCH(Body, "charge") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100
+FROM otel_logs METADATA _score | WHERE MATCH(Body, "error") AND NOT MATCH(Body, "cache") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100
+FROM otel_logs METADATA _score | WHERE MATCH(Body, "charge") AND ServiceName == "payment" AND @timestamp >= "2025-09-23T00:00:00" AND @timestamp <= "2025-09-23T06:00:00" | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100
+FROM otel_logs | WHERE MATCH(Body, "error failed", {"operator": "or"}) | STATS cnt = COUNT() BY SeverityText | SORT cnt DESC
+FROM otel_logs | WHERE MATCH(Body, "charge") | STATS cnt = COUNT() BY SeverityText | SORT cnt DESC
+FROM otel_logs | WHERE MATCH(Body, "failed order", {"operator": "and"}) | STATS cnt = COUNT() BY SeverityText
+FROM otel_logs | WHERE MATCH(Body, "error failed", {"operator": "or"}) | STATS cnt = COUNT() BY ScopeName | SORT cnt DESC | LIMIT 20
+FROM otel_logs | WHERE QSTR("Body:/charg.*/") | STATS cnt = COUNT() BY ScopeName | SORT cnt DESC | LIMIT 20
+FROM otel_logs | WHERE QSTR("Body:connection~1") | STATS cnt = COUNT() BY ScopeName | SORT cnt DESC | LIMIT 20
+FROM otel_logs | WHERE MATCH(Body, "error failed", {"operator": "or"}) | STATS cnt = COUNT() BY ScopeName
+FROM otel_logs | WHERE MATCH(Body, "error") | STATS cnt = COUNT() BY minute = BUCKET(@timestamp, 1 MINUTE) | SORT minute ASC
+FROM otel_logs | WHERE MATCH(Body, "failed order", {"operator": "and"}) | STATS cnt = COUNT() BY minute = BUCKET(@timestamp, 1 MINUTE) | SORT minute ASC
+FROM otel_logs | WHERE MATCH_PHRASE(Body, "failed to place order") | STATS cnt = COUNT() BY minute = BUCKET(@timestamp, 1 MINUTE) | SORT minute ASC
+FROM otel_logs | WHERE MATCH(Body, "error failed charge", {"operator": "or"}) | STATS cnt = COUNT() BY minute = BUCKET(@timestamp, 1 MINUTE) | SORT minute ASC
+FROM otel_logs | WHERE MATCH(Body, "error") | STATS cnt = COUNT() BY minute = BUCKET(@timestamp, 1 MINUTE)
+FROM otel_logs | WHERE MATCH(Body, "failed") AND ServiceName == "frontend" | STATS cnt = COUNT() BY SeverityText | SORT cnt DESC
+FROM otel_logs | WHERE MATCH(Body, "error failed", {"operator": "or"}) | STATS cnt = COUNT() BY SeverityText, ScopeName | SORT cnt DESC | LIMIT 20
+FROM otel_logs | WHERE MATCH(Body, "failed order", {"operator": "and"}) AND ServiceName == "checkout" AND @timestamp >= "2025-09-23T00:00:00" AND @timestamp <= "2025-09-23T00:30:00" | SORT @timestamp DESC | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100
+FROM otel_logs | WHERE MATCH(Body, "error failed charge", {"operator": "or"}) AND SeverityNumber >= 13 AND @timestamp >= "2025-09-23T00:00:00" AND @timestamp <= "2025-09-23T00:30:00" | SORT @timestamp DESC | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100
+FROM otel_logs | WHERE MATCH(Body, "error") AND @timestamp >= "2025-09-23T00:00:00" AND @timestamp <= "2025-09-23T06:00:00" | SORT @timestamp DESC | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100
+FROM otel_logs | WHERE MATCH_PHRASE(Body, "failed to place order") AND @timestamp >= "2025-09-23T00:00:00" AND @timestamp <= "2025-09-23T06:00:00" | SORT @timestamp DESC | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100
+FROM otel_logs | WHERE MATCH(Body, "charge") AND ServiceName == "payment" AND @timestamp >= "2025-09-23T00:00:00" AND @timestamp <= "2025-09-23T00:30:00" | SORT @timestamp DESC | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100
+FROM otel_logs | WHERE ServiceName == "cart" AND @timestamp >= "2025-09-23T00:00:00" AND @timestamp <= "2025-09-23T00:30:00" | SORT @timestamp DESC | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100
+FROM otel_logs | WHERE QSTR("Body:/charg.*/") AND @timestamp >= "2025-09-23T00:00:00" AND @timestamp <= "2025-09-23T06:00:00" | SORT @timestamp DESC | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100
+FROM otel_logs | WHERE MATCH(Body, "connection request conversion", {"operator": "or"}) AND @timestamp >= "2025-09-23T00:00:00" AND @timestamp <= "2025-09-23T00:30:00" | SORT @timestamp DESC | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100
+FROM otel_logs | WHERE MATCH(Body, "failed order", {"operator": "and"}) AND ServiceName == "checkout" AND @timestamp >= "2025-09-23T00:00:00" AND @timestamp <= "2025-09-23T00:30:00" | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100
+FROM otel_logs | WHERE MATCH(Body, "error failed charge", {"operator": "or"}) AND SeverityNumber >= 13 AND @timestamp >= "2025-09-23T00:00:00" AND @timestamp <= "2025-09-23T00:30:00" | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100
+FROM otel_logs | WHERE MATCH(Body, "error") AND @timestamp >= "2025-09-23T00:00:00" AND @timestamp <= "2025-09-23T06:00:00" | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100
+FROM otel_logs | WHERE MATCH_PHRASE(Body, "failed to place order") AND @timestamp >= "2025-09-23T00:00:00" AND @timestamp <= "2025-09-23T06:00:00" | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100
+FROM otel_logs | WHERE MATCH(Body, "charge") AND ServiceName == "payment" AND @timestamp >= "2025-09-23T00:00:00" AND @timestamp <= "2025-09-23T00:30:00" | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100
+FROM otel_logs | WHERE ServiceName == "cart" AND @timestamp >= "2025-09-23T00:00:00" AND @timestamp <= "2025-09-23T00:30:00" | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100
+FROM otel_logs | WHERE QSTR("Body:/charg.*/") AND @timestamp >= "2025-09-23T00:00:00" AND @timestamp <= "2025-09-23T06:00:00" | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100
+FROM otel_logs | WHERE MATCH(Body, "connection request conversion", {"operator": "or"}) AND @timestamp >= "2025-09-23T00:00:00" AND @timestamp <= "2025-09-23T00:30:00" | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100
+FROM otel_logs | WHERE ServiceName == "frontend" AND MATCH(Body, "failed") | LOOKUP JOIN trace_lookup ON TraceId | WHERE has_payment == true | STATS BY TraceId | STATS traces = COUNT(*)
+FROM otel_logs | WHERE MATCH(Body, "error failed", {"operator": "or"}) | LOOKUP JOIN trace_lookup ON TraceId | WHERE has_payment == true | STATS BY TraceId | STATS traces = COUNT(*)
+FROM otel_logs | WHERE MATCH_PHRASE(Body, "failed to place order") | LOOKUP JOIN trace_lookup ON TraceId | WHERE has_payment == true | STATS BY TraceId | STATS traces = COUNT(*)
+FROM otel_logs | WHERE QSTR("Body:/charg.*/") | LOOKUP JOIN trace_lookup ON TraceId | WHERE has_frontend == true | STATS BY TraceId | STATS traces = COUNT(*)
+FROM otel_logs | WHERE MATCH(Body, "failed order", {"operator": "and"}) | LOOKUP JOIN trace_lookup ON TraceId | WHERE has_cart == true | STATS BY TraceId | STATS traces = COUNT(*)
+FROM otel_logs | WHERE MATCH(Body, "connection request", {"operator": "or"}) | LOOKUP JOIN trace_lookup ON TraceId | WHERE has_frontend == true | STATS BY TraceId | STATS traces = COUNT(*)
+FROM otel_logs | WHERE MATCH(Body, "charge request", {"operator": "and"}) | LOOKUP JOIN trace_lookup ON TraceId | WHERE has_frontend == true | STATS BY TraceId | STATS traces = COUNT(*)
+FROM otel_logs | WHERE MATCH(Body, "order") | LOOKUP JOIN trace_lookup ON TraceId | WHERE has_payment == true | STATS BY TraceId | STATS traces = COUNT(*)
+FROM otel_logs | WHERE QSTR("Body:charg*") | LOOKUP JOIN trace_lookup ON TraceId | WHERE has_frontend == true | STATS BY TraceId | STATS traces = COUNT(*)

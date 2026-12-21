@@ -50,7 +50,7 @@ punctuation, and symbol character. `standard` follows Unicode UAX#29 and keeps `
 (`send_email`, `resource.service.name`). Both lowercase.  
 
 The impact is small:
-- All query strings in `queries.esql` are plain lowercase words or digits, so query analysis is the same under both analyzers.
+- All query strings in `queries/queries.esql` are plain lowercase words or digits, so query analysis is the same under both analyzers.
 - Most `Body` values are plain prose (`Failed to place order`, `Visa cache full`). Both analyzers give the same tokens for it.
 - `standard` only merges tokens. A term that stands alone is still found, so no query dropped to zero matches.  
 
@@ -58,7 +58,7 @@ The impact is small:
 
 This track allows to overwrite the following parameters using `--track-params`:
 
-* `index_mode` (default: `logsdb_columnar`): Value of `index.mode` of `otel_logs`. Use `standard` to run the same workload against the stock index mode.
+* `index_mode` (default: `logsdb_columnar`): Value of `index.mode` of `otel_logs` data stream. Use `standard` to run the same workload against the stock index mode. Or `columnar` which is used in the original searchbench benchmark.
 * `number_of_shards` (default: 1): Shards of `otel_logs`.
 * `number_of_replicas` (default: 0): Replicas of `otel_logs`.
 * `bulk_size` (default: 10000)
@@ -73,6 +73,8 @@ This track allows to overwrite the following parameters using `--track-params`:
 ### Queries
 
 Tasks are named `qNN_<task>_<filter>` after the searchbench tags, and tagged with their task type, for example `include.tasks: ["tag:setup", "tag:join"]`.
+
+The queries are defined in `operations/default.json` and also kept side-by-side in `queries/queries.esql`, one per line. Line N is query QN. The track does not read that file.
 
 | Task type | Queries | Description |
 |---|---|---|

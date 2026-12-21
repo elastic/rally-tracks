@@ -110,18 +110,6 @@
       "tags": ["setup"]
     },
     {
-      "name": "disable-dlm",
-      "operation": {
-        "operation-type": "put-settings",
-        "body": {
-          "transient": {
-            "data_streams.lifecycle.poll_interval": "356d"
-          }
-        },
-        "include-in-reporting": false
-      }
-    },
-    {
       "operation": {
         "name": "delete-all-templates",
         "operation-type": "delete-composable-template"

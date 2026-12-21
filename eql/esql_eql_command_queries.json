@@ -1,0 +1,247 @@
+{% set esql_eql_command_10qps %}
+  "tags": ["fast"],
+  "target-throughput": 10,
+  "clients": 2,
+  "warmup-iterations": 50,
+  "iterations": 100
+{% endset %}
+
+{% set esql_eql_command_3qps %}
+  "tags": ["fast"],
+  "target-throughput": 3,
+  "clients": 2,
+  "warmup-iterations": 50,
+  "iterations": 100
+{% endset %}
+
+{% set esql_eql_command_1qps %}
+  "tags": ["slow"],
+  "target-throughput": 1,
+  "clients": 2,
+  "warmup-iterations": 25,
+  "iterations": 50
+{% endset %}
+
+{% set esql_eql_command_03qps %}
+  "tags": ["slow"],
+  "target-throughput": 0.3,
+  "clients": 2,
+  "warmup-iterations": 25,
+  "iterations": 50
+{% endset %}
+
+  {
+    "operation": {
+      "name": "eql_search_condition_noMatches",
+      "operation-type": "eql",
+      "request-timeout": 3600,
+      "index": "endgame-4.28*",
+      "raw-response": true,
+      "body": {
+        "query": "any where false"
+      }
+    },
+    {{ esql_eql_command_10qps }}
+  },
+  {
+    "operation": {
+      "name": "esql_eql_condition_noMatches",
+      "operation-type": "esql",
+      "request-timeout": 3600,
+      "query": "EQL endgame-4.28* \"any where false\" WITH {\"size\": 10}"
+    },
+    {{ esql_eql_command_10qps }}
+  },
+  {
+    "operation": {
+      "name": "esql_eql_condition_noMatches_profile",
+      "operation-type": "esql-profile",
+      "request-timeout": 3600,
+      "query": "EQL endgame-4.28* \"any where false\" WITH {\"size\": 10}"
+    },
+    {{ esql_eql_command_10qps }}
+  },
+  {
+    "operation": {
+      "name": "eql_search_condition_allMatches",
+      "operation-type": "eql",
+      "request-timeout": 3600,
+      "index": "endgame-4.28*",
+      "raw-response": true,
+      "body": {
+        "query": "any where true"
+      }
+    },
+    {{ esql_eql_command_10qps }}
+  },
+  {
+    "operation": {
+      "name": "esql_eql_condition_allMatches",
+      "operation-type": "esql",
+      "request-timeout": 3600,
+      "query": "EQL endgame-4.28* \"any where true\" WITH {\"size\": 10}"
+    },
+    {{ esql_eql_command_10qps }}
+  },
+  {
+    "operation": {
+      "name": "eql_search_condition_allMatches_size1000",
+      "operation-type": "eql",
+      "request-timeout": 3600,
+      "index": "endgame-4.28*",
+      "raw-response": true,
+      "body": {
+        "query": "any where true",
+        "size": 1000
+      }
+    },
+    {{ esql_eql_command_1qps }}
+  },
+  {
+    "operation": {
+      "name": "esql_eql_condition_allMatches_size1000_source",
+      "operation-type": "esql",
+      "request-timeout": 3600,
+      "query": "EQL endgame-4.28* \"any where true\" METADATA _source WITH {\"size\": 1000} | KEEP _source | LIMIT 1000"
+    },
+    {{ esql_eql_command_1qps }}
+  },
+  {
+    "operation": {
+      "name": "esql_eql_condition_allMatches_size1000",
+      "operation-type": "esql",
+      "request-timeout": 3600,
+      "query": "EQL endgame-4.28* \"any where true\" WITH {\"size\": 1000} | LIMIT 1000"
+    },
+    {{ esql_eql_command_1qps }}
+  },
+  {
+    "operation": {
+      "name": "esql_eql_condition_allMatches_size1000_profile",
+      "operation-type": "esql-profile",
+      "request-timeout": 3600,
+      "query": "EQL endgame-4.28* \"any where true\" WITH {\"size\": 1000} | LIMIT 1000"
+    },
+    {{ esql_eql_command_1qps }}
+  },
+  {
+    "operation": {
+      "name": "esql_eql_condition_allMatches_size1000_stats",
+      "operation-type": "esql",
+      "request-timeout": 3600,
+      "query": "EQL endgame-4.28* \"any where true\" WITH {\"size\": 1000} | STATS c = COUNT(*) BY host.name"
+    },
+    {{ esql_eql_command_1qps }}
+  },
+  {
+    "operation": {
+      "name": "esql_eql_condition_allMatches_size1000_where_sort",
+      "operation-type": "esql",
+      "request-timeout": 3600,
+      "query": "EQL endgame-4.28* \"any where true\" WITH {\"size\": 1000} | WHERE event.category == \"process\" | SORT @timestamp DESC | LIMIT 100"
+    },
+    {{ esql_eql_command_1qps }}
+  },
+  {
+    "operation": {
+      "name": "eql_search_sequence_2stages_baseline",
+      "operation-type": "eql",
+      "request-timeout": 3600,
+      "index": "endgame-4.28*",
+      "raw-response": true,
+      "body": {
+        "query": "sequence [any where true] [any where true]"
+      }
+    },
+    {{ esql_eql_command_10qps }}
+  },
+  {
+    "operation": {
+      "name": "esql_eql_sequence_2stages_baseline",
+      "operation-type": "esql",
+      "request-timeout": 3600,
+      "query": "EQL endgame-4.28* \"sequence [any where true] [any where true]\" WITH {\"size\": 10}"
+    },
+    {{ esql_eql_command_10qps }}
+  },
+  {
+    "operation": {
+      "name": "eql_search_sequence_2stages_size1000",
+      "operation-type": "eql",
+      "request-timeout": 3600,
+      "index": "endgame-4.28*",
+      "raw-response": true,
+      "body": {
+        "query": "sequence [any where true] [any where true]",
+        "size": 1000
+      }
+    },
+    {{ esql_eql_command_1qps }}
+  },
+  {
+    "operation": {
+      "name": "esql_eql_sequence_2stages_size1000",
+      "operation-type": "esql",
+      "request-timeout": 3600,
+      "query": "EQL endgame-4.28* \"sequence [any where true] [any where true]\" WITH {\"size\": 1000} | LIMIT 2000"
+    },
+    {{ esql_eql_command_1qps }}
+  },
+  {
+    "operation": {
+      "name": "esql_eql_sequence_2stages_size1000_stats",
+      "operation-type": "esql",
+      "request-timeout": 3600,
+      "query": "EQL endgame-4.28* \"sequence [any where true] [any where true]\" WITH {\"size\": 1000} | STATS events = COUNT(*), sequences = COUNT_DISTINCT(_sequence) BY _sequence_stage"
+    },
+    {{ esql_eql_command_1qps }}
+  },
+  {
+    "operation": {
+      "name": "eql_search_sample_byHostName",
+      "operation-type": "eql",
+      "request-timeout": 3600,
+      "index": "endgame-4.28*",
+      "raw-response": true,
+      "body": {
+        "query": "sample by host.name [process where true] [network where true]"
+      }
+    },
+    {{ esql_eql_command_03qps }}
+  },
+  {
+    "operation": {
+      "name": "esql_eql_sample_byHostName",
+      "operation-type": "esql",
+      "request-timeout": 3600,
+      "query": "EQL endgame-4.28* \"sample by host.name [process where true] [network where true]\" WITH {\"size\": 10}"
+    },
+    {{ esql_eql_command_03qps }}
+  },
+  {
+    "operation": {
+      "name": "esql_from_where_in_literal",
+      "operation-type": "esql-profile",
+      "request-timeout": 3600,
+      "query": "FROM endgame-4.28.2-000001 | WHERE process.pid IN (910, 911, 912) | STATS c = COUNT(*)"
+    },
+    {{ esql_eql_command_3qps }}
+  },
+  {
+    "operation": {
+      "name": "esql_from_where_in_eql",
+      "operation-type": "esql-profile",
+      "request-timeout": 3600,
+      "query": "FROM endgame-4.28.2-000001 | WHERE process.pid IN (EQL endgame-4.28* \"process where process.pid in (910, 911, 912)\" WITH {\"size\": 10000} | KEEP process.pid) | STATS c = COUNT(*)"
+    },
+    {{ esql_eql_command_3qps }}
+  },
+  {
+    "operation": {
+      "name": "esql_from_where_in_eql_noMatches",
+      "operation-type": "esql-profile",
+      "request-timeout": 3600,
+      "query": "FROM endgame-4.28.2-000001 | WHERE process.pid IN (EQL endgame-4.28* \"process where false\" WITH {\"size\": 10000} | KEEP process.pid) | STATS c = COUNT(*)"
+    },
+    {{ esql_eql_command_3qps }}
+  }

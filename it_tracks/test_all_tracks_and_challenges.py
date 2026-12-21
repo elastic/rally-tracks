@@ -43,6 +43,7 @@ class TestTrackRepository:
     # integration test cluster cannot do because it has no path.repo setting.
     skip_challenges = {"esql": ["query-searchable-snapshot", "esql_unmapped_fields_snapshot", "esql_unmapped_fields_frozen"]}
     snapshot_only_challenges = {
+        "eql": ["esql-eql-command"],
         "esql": ["esql_nested_any", "esql_nested_expand", "esql_nested_matrix"],
         "wikipedia": ["esql-full-text-functions"],
     }

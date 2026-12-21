@@ -59,6 +59,7 @@ The impact is small:
 This track allows to overwrite the following parameters using `--track-params`:
 
 * `index_mode` (default: `logsdb_columnar`): Value of `index.mode` of `otel_logs` data stream. Use `standard` to run the same workload against the stock index mode. Or `columnar` which is used in the original searchbench benchmark.
+* `body_index_options` (default: not set): Value of `index_options` of the `Body` field, one of `docs`, `freqs`, `positions` or `offsets`. When not set, the mapping has no `index_options` and the index mode decides.
 * `number_of_shards` (default: 1): Shards of `otel_logs`.
 * `number_of_replicas` (default: 0): Replicas of `otel_logs`.
 * `bulk_size` (default: 10000)

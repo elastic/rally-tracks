@@ -101,3 +101,16 @@ python3 _tools/generate_trace_lookup.py --output-dir <dir>
 By default the script streams the published `textbench` corpus over HTTP, so it does not download the file to disk. It needs `curl` and `zstd`. To read a local file or another URL, pass it as the first argument. `pip install orjson` makes the parsing faster.
 
 The script also writes `trace_lookup-1k.json.bz2`, the corpus for Rally's test mode (the first 1000 documents of the full one), and prints the `document-count`, `compressed-bytes` and `uncompressed-bytes` values for both files. Building the full lookup needs tens of GB of memory.
+
+### Offset files
+
+Each bulk indexing client starts at its own line of the corpus. Rally finds that position with an offset file, which maps every 50,000th line to a byte offset. If `<corpus file>.offset` exists next to the published corpus, for example `https://rally-tracks.elastic.co/textbench/otel-logs.json.offset`, Rally downloads it. If not, it scans the whole decompressed corpus on every run, which takes about 18 minutes for `otel-logs`.
+
+`_tools/build_offset_file.py` builds the offset file by streaming the corpus, so the decompressed file is not written to disk:
+
+```
+python3 _tools/build_offset_file.py https://rally-tracks.elastic.co/textbench/otel-logs.json.zst --expect-lines 1000000000 --expect-bytes 1191982068741
+python3 _tools/build_offset_file.py https://rally-tracks.elastic.co/searchbench/trace_lookup.json.bz2 --expect-lines 91800359 --expect-bytes 9522275454
+```
+
+The `--expect-*` values are the `document-count` and `uncompressed-bytes` in `track.json`. The script fails if the corpus read does not match them. Upload each offset file next to its corpus. An offset file is only valid for the exact corpus it was built from, so build it again and upload it whenever a corpus is replaced.

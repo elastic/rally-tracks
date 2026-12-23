@@ -22,6 +22,14 @@
   "iterations": 50
 {% endset %}
 
+{% set esql_eql_command_05qps %}
+  "tags": ["slow"],
+  "target-throughput": 0.5,
+  "clients": 2,
+  "warmup-iterations": 25,
+  "iterations": 50
+{% endset %}
+
 {% set esql_eql_command_03qps %}
   "tags": ["slow"],
   "target-throughput": 0.3,
@@ -176,7 +184,7 @@
         "size": 1000
       }
     },
-    {{ esql_eql_command_1qps }}
+    {{ esql_eql_command_05qps }}
   },
   {
     "operation": {
@@ -185,7 +193,7 @@
       "request-timeout": 3600,
       "query": "EQL endgame-4.28* \"sequence [any where true] [any where true]\" WITH {\"size\": 1000} | LIMIT 2000"
     },
-    {{ esql_eql_command_1qps }}
+    {{ esql_eql_command_05qps }}
   },
   {
     "operation": {
@@ -194,7 +202,7 @@
       "request-timeout": 3600,
       "query": "EQL endgame-4.28* \"sequence [any where true] [any where true]\" WITH {\"size\": 1000} | STATS events = COUNT(*), sequences = COUNT_DISTINCT(_sequence) BY _sequence_stage"
     },
-    {{ esql_eql_command_1qps }}
+    {{ esql_eql_command_05qps }}
   },
   {
     "operation": {

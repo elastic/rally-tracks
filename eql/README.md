@@ -54,4 +54,4 @@ Other command tasks have no `_eql/search` twin:
 
 The `_eql/search` tasks of this challenge set the `raw-response` option of the track's `eql` runner, so that Rally does not parse their responses, like its `esql` runner. The other EQL tasks do not set it. This challenge does not use the `cluster` parameter.
 
-The size 1000 tasks run 25 warmup and 50 measured iterations per client, like the tasks with a target throughput of 0.3, rather than the 50 and 100 of the 1 qps tasks of the `default` challenge, to keep the challenge short.
+The size 1000 tasks run 25 warmup and 50 measured iterations per client, like the tasks with a target throughput of 0.3, rather than the 50 and 100 of the 1 qps tasks of the `default` challenge, to keep the challenge short. The `sequence_2stages_size1000` tasks have a target throughput of 0.5 rather than 1: their requests take 1.5 to 1.8 seconds, and at 1 qps each of the two clients has only 2 seconds per request, so a small slowdown would make requests queue and inflate the latency.

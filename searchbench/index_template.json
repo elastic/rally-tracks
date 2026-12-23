@@ -33,7 +33,7 @@
         "SeverityText":       { "type": "keyword" },
         "SeverityNumber":     { "type": "byte" },
         "ServiceName":        { "type": "keyword" },
-        "Body":               { "type": "text", "analyzer": "body_analyzer"{% if body_index_options is defined %}, "index_options": {{ body_index_options | tojson }}{% endif %} },
+        "Body":               { "type": "text", "analyzer": "body_analyzer", "index_options": {{ body_index_options | default("positions") | tojson }} },
         "ResourceSchemaUrl":  { "type": "keyword" },
         "ResourceAttributes": { "type": "flattened" },
         "ScopeSchemaUrl":     { "type": "keyword" },

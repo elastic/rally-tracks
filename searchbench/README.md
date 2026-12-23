@@ -11,7 +11,7 @@ The query text is the same, except for `Timestamp` becoming `@timestamp`. The se
 * Rally bulk-indexes the `textbench` ndjson corpus. Searchbench loads parquet files with its own `ingest.py`.
 * `otel_logs` is a data stream, created from an index template (`index_template.json`). Searchbench creates a plain index from a mapping file.
 * The default index mode is `logsdb_columnar`. Searchbench uses `columnar`, because its corpus has no `@timestamp` field, which `logsdb_columnar` requires. This track maps `@timestamp`. Use `--track-params="index_mode:columnar"` for the same mode as searchbench.
-* The `otel_logs` mapping relies on the defaults of the index mode. It has no `index: false`, `index_options` or `norms` settings, and no `codec`, `refresh_interval` or cache overrides. The index sort is `ServiceName` asc, `@timestamp` desc, where searchbench sorts `Timestamp` asc. The mapping is also `dynamic: strict`.
+* The `otel_logs` mapping relies on the defaults of the index mode. It has no `index: false` or `norms` settings, and no `codec`, `refresh_interval` or cache overrides. The index sort is `ServiceName` asc, `@timestamp` desc, where searchbench sorts `Timestamp` asc. The mapping is also `dynamic: strict`.
 * The `trace_lookup` index is built from the Rally corpus, not from parquet, and its documents have no custom `_id`. It is a regular index in `lookup` mode, created from its own index template. It is force-merged to one segment before the queries run.
 * Each query runs `warmup_iterations` warmup and `iterations` measured iterations. Searchbench runs three tries per query (one cold, two hot) and restarts the engine and drops the OS page cache between queries. This track does not.
 * The track runs against any cluster you give Rally. Searchbench starts its own Docker container with a fixed image and a 30 GB heap.
@@ -59,7 +59,7 @@ The impact is small:
 This track allows to overwrite the following parameters using `--track-params`:
 
 * `index_mode` (default: `logsdb_columnar`): Value of `index.mode` of `otel_logs` data stream. Use `standard` to run the same workload against the stock index mode. Or `columnar` which is used in the original searchbench benchmark.
-* `body_index_options` (default: not set): Value of `index_options` of the `Body` field, one of `docs`, `freqs`, `positions` or `offsets`. When not set, the mapping has no `index_options` and the index mode decides.
+* `body_index_options` (default: `positions`): Value of `index_options` of the `Body` field, one of `docs`, `freqs`, `positions` or `offsets`. The default is `positions` because the columnar index modes otherwise default text fields to `docs`, and phrase queries then have to re-analyze the field values for every candidate document (`ReanalyzingTextQuery`), which dominates the CPU profile of the ES|QL queries.
 * `number_of_shards` (default: 1): Shards of `otel_logs`.
 * `number_of_replicas` (default: 0): Replicas of `otel_logs`.
 * `bulk_size` (default: 10000)

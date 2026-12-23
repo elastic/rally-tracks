@@ -141,16 +141,17 @@
       "operation": "refresh",
       "tags": ["setup"]
     },
-    {
-      "operation": "wait-until-merges-finish",
-      "tags": ["setup"]
-    },
+    {# The force merge of trace_lookup runs while otel_logs is still merging in the background. Waiting for merges comes last, so that no merge is running when the first query starts. #}
     {
       "operation": "force-merge-trace-lookup",
       "tags": ["setup"]
     },
     {
       "operation": "refresh-trace-lookup",
+      "tags": ["setup"]
+    },
+    {
+      "operation": "wait-until-merges-finish",
       "tags": ["setup"]
     }{% for op, task in queries %},
     {

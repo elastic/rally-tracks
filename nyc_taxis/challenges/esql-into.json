@@ -1,4 +1,4 @@
-{% set p_into_rows = (into_rows | default([1000000])) %}
+{% set p_into_rows = (into_rows | default(1000000)) %}
 {% set p_into_modes = (into_modes | default(["logsdb_columnar", "columnar", "logsdb", "standard"])) %}
 {% set p_into_warmups = (into_warmup_runs | default(2)) %}
 {% set p_into_runs = (into_runs | default(3)) %}
@@ -6,10 +6,10 @@
 {# Keep the two geo_point fields. A populated geo_point currently sends the whole batch down the row path (elastic/elasticsearch#169412), so this is a separate, small benchmark that shows when that is fixed. #}
 {% set p_into_include_geo = (into_include_geo | default(false)) %}
 {# coordinator: the LIMIT is a pipeline breaker, so INTO writes from one driver on the coordinator. data_node: nothing breaks the pipeline before INTO,
-   so it writes from one driver per slice on the data nodes. A data_node write covers the whole source, so use one row count per race. #}
+   so it writes from one driver per slice on the data nodes. A data_node write covers the whole source, so a race uses a single row count. #}
 {% set p_into_placement = (into_placement | default(["coordinator"])) %}
-{# the whole corpus is 165,346,692 docs; load just what the largest run needs, so a data_node write (the whole source) matches the row count #}
-{% set p_into_source_pct = ((p_into_rows | max) * 100 / 165346692) | round(4, 'ceil') %}
+{# the whole corpus is 165,346,692 docs; load just what the largest run needs, so a data_node write (the whole source) matches the row count. The coordinator LIMIT is twice the row count, above the source size, so both placements write the whole source. #}
+{% set p_into_source_pct = (p_into_rows * 100 / 165346692) | round(4, 'ceil') %}
 
 {# The destination mapping is the nyc_taxis mapping, without the geo_point fields unless into_include_geo is set, with two changes. ES|QL returns dates as ISO-8601, which the corpus format
    "yyyy-MM-dd HH:mm:ss" rejects, so dates use the default format. Logsdb modes need @timestamp. #}
@@ -54,7 +54,7 @@
 
     {
       "name": "esql-into",
-      "description": "Measures ES|QL INTO: FROM nyc_taxis [| LIMIT 2n] | INTO a fresh destination, for each destination index mode, placement (coordinator, with the LIMIT, or data_node, without) and row count. The source is sized to the row count, so use one row count per race. Each destination is deleted and recreated before every run, and every run is its own task, so warm-up runs (name contains 'warmup') can be excluded when reading the results. dropoff_location and pickup_location (geo_points) are dropped unless into_include_geo is set, because a populated geo_point currently sends the whole batch down the row path (elastic/elasticsearch#169412). Requires a snapshot build, where batch indexing is enabled.",
+      "description": "Measures ES|QL INTO: FROM nyc_taxis [| LIMIT 2n] | INTO a fresh destination, for each destination index mode and placement (coordinator, with the LIMIT, or data_node, without). The source is sized to the row count (into_rows), and the LIMIT is above the source size, so both placements write the whole source. Each destination is deleted and recreated before every run, and every run is its own task, so warm-up runs (name contains 'warmup') can be excluded when reading the results. dropoff_location and pickup_location (geo_points) are dropped unless into_include_geo is set, because a populated geo_point currently sends the whole batch down the row path (elastic/elasticsearch#169412). Requires a snapshot build, where batch indexing is enabled.",
       "default": false,
       "schedule": [
         {
@@ -101,20 +101,10 @@
           "operation": "refresh",
           "tags": ["setup"]
         },
-        {
-          "name": "log-why-batch-indexing-is-off",
-          "operation": {
-            "operation-type": "raw-request",
-            "method": "PUT",
-            "path": "/_cluster/settings",
-            "body": {"persistent": {"logger.org.elasticsearch.index.mapper.ShardBatchMapper": "DEBUG"}}
-          },
-          "tags": ["setup"]
-        },
         {# create-index takes neither 'index' nor 'body', so the destination is created with raw-request. #}
 {% for mode in p_into_modes %}
 {% for place in p_into_placement %}
-{% for n in p_into_rows %}
+{% set n = p_into_rows %}
 {% for i in range(p_into_warmups + p_into_runs) %}
 {% set kind = "warmup" if i < p_into_warmups else "run" %}
         {
@@ -145,7 +135,6 @@
           "clients": 1,
           "tags": ["into", "{{ mode }}", "{{ place }}", "{{ kind }}", "rows-{{ n }}"]
         },
-{% endfor %}
 {% endfor %}
 {% endfor %}
 {% endfor %}

@@ -1,0 +1,20 @@
+{# Eager, fetch, fetch, eager: a drift during the four runs of a query affects both modes the same. #}
+{%- for target in ["remote", "both"] %}
+{%- set last_target = loop.last %}
+{%- for query in ["source", "message", "filtered_source", "nothing_to_fetch"] %}
+{%- set last_query = loop.last %}
+{%- for limit in p_esql_ccs_fetch_limits %}
+{%- set last_limit = loop.last %}
+{%- for mode, run in [("eager", 1), ("fetch", 1), ("fetch", 2), ("eager", 2)] %}
+      {
+        "name": "esql_ccs_{{ target }}_{{ query }}_{{ limit }}_{{ mode }}_run_{{ run }}",
+        "operation": "esql_ccs_{{ target }}_{{ query }}_{{ limit }}_{{ mode }}",
+        "clients": 1,
+        "warmup-iterations": {{ p_esql_ccs_fetch_warmup_iterations | tojson }},
+        "iterations": {{ p_esql_ccs_fetch_iterations | tojson }},
+        "tags": ["esql", "fetch"]
+      }{% if not (loop.last and last_limit and last_query and last_target) %},{% endif %}
+{%- endfor %}
+{%- endfor %}
+{%- endfor %}
+{%- endfor %}

@@ -1,4 +1,6 @@
-    {% if not p_esql_ccs_scaling_queries %}
+    {% if p_esql_ccs_fetch_queries %}
+      {% include "tasks/many-clusters-esql-ccs-fetch-queries.json" %}
+    {% elif not p_esql_ccs_scaling_queries %}
       {
         "operation": "esql_basic_count_group_0_limit_0",
         "clients": 1,

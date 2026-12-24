@@ -1,0 +1,31 @@
+{# Each query runs with the fetch phase off and on. Only snapshot builds of Elasticsearch accept the pragma. #}
+{%- set targets = {"remote": "remote*:logs-*", "both": "logs-*,remote*:logs-*"} %}
+{%- set filter = "event.dataset == \\\"apache.access\\\" AND http.response.status_code == 404" %}
+{%- set queries = {
+      "source": ["METADATA _source | SORT @timestamp DESC | LIMIT ", " | KEEP _source"],
+      "message": ["| SORT @timestamp DESC | LIMIT ", " | KEEP @timestamp, host.name, message"],
+      "filtered_source": ["METADATA _source | WHERE " ~ filter ~ " | SORT @timestamp DESC | LIMIT ", " | KEEP _source"],
+      "nothing_to_fetch": ["| SORT @timestamp DESC | LIMIT ", " | KEEP @timestamp"]
+} %}
+{%- for target, indices in targets.items() %}
+{%- set last_target = loop.last %}
+{%- for query, parts in queries.items() %}
+{%- set last_query = loop.last %}
+{%- for limit in p_esql_ccs_fetch_limits %}
+{%- set last_limit = loop.last %}
+{%- for mode in ["eager", "fetch"] %}
+    {
+      "name": "esql_ccs_{{ target }}_{{ query }}_{{ limit }}_{{ mode }}",
+      "operation-type": "esql",
+      "query": "FROM {{ indices }} {{ parts[0] }}{{ limit }}{{ parts[1] }}",
+      "body": {
+        "accept_pragma_risks": true,
+        "pragma": {
+          "fetch_phase": {{ (mode == "fetch") | tojson }}
+        }
+      }
+    }{% if not (loop.last and last_limit and last_query and last_target) %},{% endif %}
+{%- endfor %}
+{%- endfor %}
+{%- endfor %}
+{%- endfor %}

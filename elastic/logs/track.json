@@ -47,6 +47,10 @@
 {% set p_esql_ccs_include_local_snapshot = (esql_ccs_include_local_snapshot | default(not p_esql_ccs_skip_remote_clusters)) %}
 {% set p_esql_ccs_include_local_snapshot_restore = (esql_ccs_include_local_snapshot_restore | default(false)) %}
 {% set p_esql_ccs_scaling_queries = (esql_ccs_scaling_queries | default(false)) %}
+{% set p_esql_ccs_fetch_queries = (esql_ccs_fetch_queries | default(false)) %}
+{% set p_esql_ccs_fetch_limits = (esql_ccs_fetch_limits | default([10, 100, 1000])) %}
+{% set p_esql_ccs_fetch_warmup_iterations = (esql_ccs_fetch_warmup_iterations | default(50)) %}
+{% set p_esql_ccs_fetch_iterations = (esql_ccs_fetch_iterations | default(200)) %}
 {% set p_esql_ccs_extra_body = (esql_ccs_extra_body | default("")) %}
 {% set p_esql_ccs_local_nodes_count = (esql_ccs_local_nodes_count | default(0)) %}
 {% set p_esql_ccs_remote_nodes_count = (esql_ccs_remote_nodes_count | default(0)) %}

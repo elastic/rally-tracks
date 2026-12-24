@@ -1,0 +1,20 @@
+{% import "rally.helpers" as rally with context %}
+{
+  "version": 2,
+  "description": "Benchmarking ingest and filtered kNN/lexical search on slice-enabled indices (index.slice.enabled) with randomly generated data and a configurable slice size distribution",
+  "indices": [
+    {
+      "name": "{{ index_name | default('slice-vectors') }}",
+      "body": "index.json"
+    }
+  ],
+  "operations": [
+    {{ rally.collect(parts="operations/*.json") }}
+  ],
+  "challenges": [
+    {{ rally.collect(parts="challenges/*.json") }}
+  ],
+  "dependencies": [
+    "numpy"
+  ]
+}

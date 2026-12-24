@@ -1,0 +1,38 @@
+{
+  "settings": {
+    {# non-serverless-index-settings-marker-start #}{%- if build_flavor != "serverless" or serverless_operator == true -%}
+    "number_of_shards": {{ number_of_shards | default(1) | int }},
+    "number_of_replicas": {{ number_of_replicas | default(0) | int }},
+    {%- endif -%}{# non-serverless-index-settings-marker-end #}
+    "index.slice.enabled": true
+  },
+  "mappings": {
+    "dynamic": false,
+    "properties": {
+      "@timestamp": {
+        "type": "date"
+      },
+      "category": {
+        "type": "keyword"
+      },
+      "price": {
+        "type": "float"
+      },
+      "rating": {
+        "type": "integer"
+      },
+      "body": {
+        "type": "text"
+      },
+      "emb": {
+        "type": "dense_vector",
+        "element_type": "float",
+        "dims": {{ dims | default((64 if smoke_test | default(false) else 1024)) | int }},
+        "similarity": "cosine",
+        "index_options": {
+          "type": {{ vector_index_type | default("bbq_disk") | tojson }}
+        }
+      }
+    }
+  }
+}

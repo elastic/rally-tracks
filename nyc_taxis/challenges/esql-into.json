@@ -1,0 +1,151 @@
+{% set p_into_rows = (into_rows | default(1000000)) %}
+{% set p_into_modes = (into_modes | default(["logsdb_columnar", "columnar", "logsdb", "standard"])) %}
+{% set p_into_warmups = (into_warmup_runs | default(2)) %}
+{% set p_into_runs = (into_runs | default(3)) %}
+{% set p_into_dst_shards = (into_dst_shards | default(3)) %}
+{# Keep the two geo_point fields. A populated geo_point currently sends the whole batch down the row path (elastic/elasticsearch#169412), so this is a separate, small benchmark that shows when that is fixed. #}
+{% set p_into_include_geo = (into_include_geo | default(false)) %}
+{# coordinator: the LIMIT is a pipeline breaker, so INTO writes from one driver on the coordinator. data_node: nothing breaks the pipeline before INTO,
+   so it writes from one driver per slice on the data nodes. A data_node write covers the whole source, so a race uses a single row count. #}
+{% set p_into_placement = (into_placement | default(["coordinator"])) %}
+{# the whole corpus is 165,346,692 docs; load just what the largest run needs, so a data_node write (the whole source) matches the row count. The coordinator LIMIT is twice the row count, above the source size, so both placements write the whole source. #}
+{% set p_into_source_pct = (p_into_rows * 100 / 165346692) | round(4, 'ceil') %}
+
+{# The destination mapping is the nyc_taxis mapping, without the geo_point fields unless into_include_geo is set, with two changes. ES|QL returns dates as ISO-8601, which the corpus format
+   "yyyy-MM-dd HH:mm:ss" rejects, so dates use the default format. Logsdb modes need @timestamp. #}
+{%- macro dst_body(mode) -%}
+{
+  "settings": {
+    "index.number_of_shards": {{ p_into_dst_shards }},
+    "index.number_of_replicas": 0,
+    "index.refresh_interval": "-1"{% if mode != "standard" %},
+    "index.mode": "{{ mode }}"{% endif %}
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "@timestamp": {"type": "date"},
+      "surcharge": {"type": "scaled_float", "scaling_factor": 100},
+      "dropoff_datetime": {"type": "date"},
+      "trip_type": {"type": "keyword"},
+      "mta_tax": {"type": "scaled_float", "scaling_factor": 100},
+      "rate_code_id": {"type": "keyword"},
+      "passenger_count": {"type": "integer"},
+      "pickup_datetime": {"type": "date"},
+      "tolls_amount": {"type": "scaled_float", "scaling_factor": 100},
+      "tip_amount": {"type": "double"},
+      "payment_type": {"type": "keyword"},
+      "extra": {"type": "scaled_float", "scaling_factor": 100},
+      "vendor_id": {"type": "keyword"},
+      "store_and_fwd_flag": {"type": "keyword"},
+      "improvement_surcharge": {"type": "scaled_float", "scaling_factor": 100},
+      "fare_amount": {"type": "double"},
+      "ehail_fee": {"type": "scaled_float", "scaling_factor": 100},
+      "cab_color": {"type": "keyword"},
+      "vendor_name": {"type": "text"},
+      "total_amount": {"type": "scaled_float", "scaling_factor": 100},
+      "trip_distance": {"type": "scaled_float", "scaling_factor": 100}{% if p_into_include_geo %},
+      "pickup_location": {"type": "geo_point"},
+      "dropoff_location": {"type": "geo_point"}{% endif %}
+    }
+  }
+}
+{%- endmacro -%}
+
+    {
+      "name": "esql-into",
+      "description": "Measures ES|QL INTO: FROM nyc_taxis [| LIMIT 2n] | INTO a fresh destination, for each destination index mode and placement (coordinator, with the LIMIT, or data_node, without). The source is sized to the row count (into_rows), and the LIMIT is above the source size, so both placements write the whole source. Each destination is deleted and recreated before every run, and every run is its own task, so warm-up runs (name contains 'warmup') can be excluded when reading the results. dropoff_location and pickup_location (geo_points) are dropped unless into_include_geo is set, because a populated geo_point currently sends the whole batch down the row path (elastic/elasticsearch#169412). Requires a snapshot build, where batch indexing is enabled.",
+      "default": false,
+      "schedule": [
+        {
+          "operation": "delete-index",
+          "tags": ["setup"]
+        },
+        {
+          "operation": {
+            "operation-type": "create-index",
+            "settings": {
+              "index.number_of_shards": {{ number_of_shards | default(3) }},
+              "index.number_of_replicas": 0,
+              "index.refresh_interval": "30s"
+            }
+          },
+          "tags": ["setup"]
+        },
+        {
+          "name": "check-cluster-health",
+          "operation": {
+            "operation-type": "cluster-health",
+            "index": "nyc_taxis",
+            "request-params": {
+              "wait_for_status": "{{ cluster_health | default('green') }}",
+              "wait_for_no_relocating_shards": "true"
+            },
+            "retry-until-success": true
+          },
+          "tags": ["setup"]
+        },
+        {
+          "name": "index-source-subset",
+          "operation": {
+            "operation-type": "bulk",
+            "indices": ["nyc_taxis"],
+            "bulk-size": {{ bulk_size | default(10000) }},
+            "ingest-percentage": {{ p_into_source_pct }}
+          },
+          "clients": {{ bulk_indexing_clients | default(8) }},
+          "tags": ["setup"]
+        },
+        {
+          "name": "refresh-source",
+          "operation": "refresh",
+          "tags": ["setup"]
+        },
+        {# create-index takes neither 'index' nor 'body', so the destination is created with raw-request. #}
+{% for mode in p_into_modes %}
+{% for place in p_into_placement %}
+{% set n = p_into_rows %}
+{% for i in range(p_into_warmups + p_into_runs) %}
+{% set kind = "warmup" if i < p_into_warmups else "run" %}
+        {
+          "name": "drop-dst-{{ mode }}-{{ place }}-{{ n }}-{{ i }}",
+          "operation": {
+            "operation-type": "delete-index",
+            "index": "nyc_into_dst",
+            "only-if-exists": true
+          },
+          "tags": ["into-setup"]
+        },
+        {
+          "name": "create-dst-{{ mode }}-{{ place }}-{{ n }}-{{ i }}",
+          "operation": {
+            "operation-type": "raw-request",
+            "method": "PUT",
+            "path": "/nyc_into_dst",
+            "body": {{ dst_body(mode) }}
+          },
+          "tags": ["into-setup"]
+        },
+        {
+          "name": "into-{{ mode }}-{{ place }}-{{ n }}-{{ kind }}{{ i }}",
+          "operation": {
+            "operation-type": "esql",
+            "query": "FROM nyc_taxis{% if place == "coordinator" %} | LIMIT {{ n * 2 }}{% endif %} {% if not p_into_include_geo %} | DROP dropoff_location, pickup_location{% endif %}{% if "logsdb" in mode %} | EVAL @timestamp = pickup_datetime{% endif %} | INTO nyc_into_dst"
+          },
+          "clients": 1,
+          "tags": ["into", "{{ mode }}", "{{ place }}", "{{ kind }}", "rows-{{ n }}"]
+        },
+{% endfor %}
+{% endfor %}
+{% endfor %}
+        {
+          "name": "drop-dst-final",
+          "operation": {
+            "operation-type": "delete-index",
+            "index": "nyc_into_dst",
+            "only-if-exists": true
+          },
+          "tags": ["cleanup"]
+        }
+      ]
+    }

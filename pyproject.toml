@@ -64,6 +64,8 @@ profile = 'black'
 
 [tool.uv]
 python-preference = "only-managed"
+# esrally pins pyarrow==21.0.*, which has critical/high CVEs fixed in 26.0.1.
+override-dependencies = ["pyarrow>=26.0.1"]
 
 [tool.uv.sources]
 elastic-package-assets = { git = "https://github.com/elastic/package-assets.git", branch = "main" }

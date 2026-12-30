@@ -88,6 +88,72 @@
         }
       ]
     },
+{%- if runtime_fields is defined %}
+    {
+      "name": "wildcard-from-wildcard",
+      "operation-type": "search",
+      "index": "logs-*",
+      "request-timeout": 7200,
+      "body": {
+        "query": {
+          "wildcard": {
+            "message": {
+              "value": "*\"GET /images/info.gif HTTP/1.0\"*"
+            }
+          }
+        }
+      },
+      "detailed-results": true
+    },
+    {
+      "name": "wildcard-from-wildcard-selective",
+      "operation-type": "search",
+      "index": "logs-*",
+      "request-timeout": 7200,
+      "body": {
+        "query": {
+          "wildcard": {
+            "message": {
+              "value": "*\"GET /english/history/past_cups/images/past_bu_78_off.gif HTTP/1.0\"*"
+            }
+          }
+        }
+      },
+      "detailed-results": true
+    },
+    {
+      "name": "regex-from-wildcard-selective",
+      "operation-type": "search",
+      "index": "logs-*",
+      "request-timeout": 7200,
+      "body": {
+        "query": {
+          "regexp": {
+            "message": {
+              "value": ".*\\\"GET /english/history/past_cups/images/past_bu_[0-9]8_off\\.gif HTTP/1\\.0\\\".*"
+            }
+          }
+        }
+      },
+      "detailed-results": true
+    },
+    {
+      "name": "regex-from-wildcard",
+      "operation-type": "search",
+      "index": "logs-*",
+      "request-timeout": 7200,
+      "body": {
+        "query": {
+          "regexp": {
+            "message": {
+              "value": ".*\\\"GET / HTTP/1\\.[01]\\\" .*"
+            }
+          }
+        }
+      },
+      "detailed-results": true
+    },
+{%- endif %}
     {
       "name": "range",
       "operation-type": "search",

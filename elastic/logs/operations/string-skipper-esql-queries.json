@@ -1,0 +1,30 @@
+{
+  "name": "esql_string_clustered_term_2pct",
+  "operation-type": "esql",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "query": "FROM {{p_esql_target_prefix}}logs-nginx.access-default | WHERE agent.id == \"8cbf4a6e-5550-4d93-9424-ba20ce89d4b0\" | STATS c = COUNT(*)"
+},
+{
+  "name": "esql_string_time_ordered_range_5pct",
+  "operation-type": "esql",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "query": "FROM {{p_esql_target_prefix}}logs-postgresql.log-default | WHERE postgresql.log.timestamp >= \"2020-01-01 21:03:13.946 UTC\" | STATS c = COUNT(*)"
+},
+{
+  "name": "esql_string_time_ordered_starts_with_3pct",
+  "operation-type": "esql",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "query": "FROM {{p_esql_target_prefix}}logs-postgresql.log-default | WHERE STARTS_WITH(postgresql.log.timestamp, \"2020-01-01 09\") | STATS c = COUNT(*)"
+},
+{
+  "name": "esql_string_time_ordered_term",
+  "operation-type": "esql",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "query": "FROM {{p_esql_target_prefix}}logs-postgresql.log-default | WHERE postgresql.log.timestamp == \"2020-01-01 11:22:43.157 UTC\" | STATS c = COUNT(*)"
+},
+{
+  "name": "esql_string_unordered_term_1pct",
+  "operation-type": "esql",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "query": "FROM {{p_esql_target_prefix}}logs-postgresql.log-default | WHERE postgresql.log.query == \"SELECT cost, selling_price FROM products WHERE id=$1\" | STATS c = COUNT(*)"
+}

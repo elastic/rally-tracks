@@ -15,7 +15,7 @@
     "index.mapping.source.mode": {{ source_mode | default("stored") | tojson }}
   },
   "mappings": {
-    "dynamic": false,
+    "dynamic": {{ ("flattened" if (unmapped_flattened | default(false)) else false) | tojson }},
     "properties": {
       "typed_long": { "type": "long" },
       "typed_double": { "type": "double" },

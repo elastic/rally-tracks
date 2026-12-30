@@ -1,0 +1,61 @@
+{
+  "name": "string-clustered-term-2pct",
+  "operation-type": "search",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "index": "logs-nginx.access-default",
+  "request-params": {
+    "track_total_hits": "true",
+    "request_cache": "false"
+  },
+  "body": {
+    "size": 0,
+    "query": {
+      "term": {
+        "agent.id": "8cbf4a6e-5550-4d93-9424-ba20ce89d4b0"
+      }
+    }
+  }
+},
+{
+  "name": "string-clustered-terms-6pct",
+  "operation-type": "search",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "index": "logs-nginx.access-default",
+  "request-params": {
+    "track_total_hits": "true",
+    "request_cache": "false"
+  },
+  "body": {
+    "size": 0,
+    "query": {
+      "terms": {
+        "agent.id": [
+          "8cbf4a6e-5550-4d93-9424-ba20ce89d4b0",
+          "b9358e71-9788-4cd1-98e9-81b57724c693",
+          "127f5f63-d0e6-43b4-ab8b-468b2192c75f"
+        ]
+      }
+    }
+  }
+},
+{
+  "name": "string-clustered-range-23pct",
+  "operation-type": "search",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "index": "logs-nginx.access-default",
+  "request-params": {
+    "track_total_hits": "true",
+    "request_cache": "false"
+  },
+  "body": {
+    "size": 0,
+    "query": {
+      "range": {
+        "agent.id": {
+          "gte": "0",
+          "lt": "3"
+        }
+      }
+    }
+  }
+}

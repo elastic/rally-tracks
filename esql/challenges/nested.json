@@ -1,0 +1,337 @@
+{% set p_include_non_serverless_index_settings = (include_non_serverless_index_settings | default(build_flavor != "serverless")) %}
+
+{%- macro setup(index="nested_products", index_operation="index-nested-products") -%}
+        {
+          "operation": {
+            "operation-type": "delete-index",
+            "index": "{{ index }}"
+          },
+          "tags": ["setup"]
+        },
+        {
+          "operation": {
+            "operation-type": "create-index",
+            "index": "{{ index }}",
+            "settings": {%- if index_settings is defined %} {{index_settings | tojson}} {%- else %} {
+              {# non-serverless-index-settings-marker-start #}{%- if build_flavor != "serverless" or serverless_operator == true -%}
+                {% if p_include_non_serverless_index_settings %}
+              "index.translog.flush_threshold_size": "4g",
+                {% endif %}
+              {%- endif -%}{# non-serverless-index-settings-marker-end #}
+              "index.codec": "best_compression",
+              "index.refresh_interval": "30s"
+            }{%- endif %}
+          },
+          "tags": ["setup"]
+        },
+
+        {
+          "name": "check-cluster-health-pre-index",
+          "operation": {
+            "operation-type": "cluster-health",
+            "index": "{{ index }}",
+            "request-params": {
+              "wait_for_status": "{{cluster_health | default('green')}}",
+              "wait_for_no_relocating_shards": "true"
+            },
+            "retry-until-success": true
+          },
+          "tags": ["setup"]
+        },
+
+        {
+          "operation": "{{ index_operation }}",
+          "clients": {{bulk_indexing_clients | default(4)}},
+          "tags": ["setup"]
+        },
+
+        {
+          "name": "check-cluster-health-post-index",
+          "operation": {
+            "operation-type": "cluster-health",
+            "index": "{{ index }}",
+            "request-params": {
+              "wait_for_status": "{{cluster_health | default('green')}}",
+              "wait_for_no_relocating_shards": "true"
+            },
+            "retry-until-success": true
+          },
+          "tags": ["setup"]
+        },
+        {
+          "operation": {
+            "operation-type": "refresh",
+            "index": "{{ index }}"
+          },
+          "tags": ["setup"]
+        },
+        {
+          "operation": {
+            "operation-type": "force-merge",
+            "index": "{{ index }}",
+            "max-num-segments": {{max_num_segments | default(1)}},
+            "mode": "polling",
+            "poll-period": 5
+          },
+          "tags": ["setup"]
+        },
+{%- endmacro -%}
+
+    {
+      "name": "esql_nested_any",
+      "description": "Indexes a collection of parents with nested children, then benchmarks ES|QL NESTED_ANY with native, compute, mixed and never-matching predicates and with different predicate shapes.",
+      "default": false,
+      "schedule": [
+        {{ setup() }}
+        {
+          "operation": "nested_any_exists",
+          "tags": ["esql_nested_any"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_any_native",
+          "tags": ["esql_nested_any"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_any_compute",
+          "tags": ["esql_nested_any"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_any_mixed",
+          "tags": ["esql_nested_any"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_any_no_match",
+          "tags": ["esql_nested_any"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_any_range_native",
+          "tags": ["esql_nested_any"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_any_conjunctions_native",
+          "tags": ["esql_nested_any"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_any_conjunctions_mixed",
+          "tags": ["esql_nested_any"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_any_function",
+          "tags": ["esql_nested_any"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_any_or_native",
+          "tags": ["esql_nested_any"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_any_or_mixed",
+          "tags": ["esql_nested_any"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_any_negated",
+          "tags": ["esql_nested_any"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_any_negated_mixed",
+          "tags": ["esql_nested_any"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_any_two_predicates",
+          "tags": ["esql_nested_any"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_any_parent_filter",
+          "tags": ["esql_nested_any"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_any_limit",
+          "tags": ["esql_nested_any"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        }
+      ]
+    },
+    {
+      "name": "esql_nested_expand",
+      "description": "Indexes a collection of parents with nested children, then benchmarks the ES|QL NESTED_EXPAND command followed by filters, aggregations, a limit and a top N. Every query ends in an aggregation or a limit, so the response stays small.",
+      "default": false,
+      "schedule": [
+        {{ setup() }}
+        {
+          "operation": "nested_expand_count",
+          "tags": ["esql_nested_expand"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_expand_native",
+          "tags": ["esql_nested_expand"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_expand_compute",
+          "tags": ["esql_nested_expand"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_expand_mixed",
+          "tags": ["esql_nested_expand"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_expand_no_match",
+          "tags": ["esql_nested_expand"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_expand_sum",
+          "tags": ["esql_nested_expand"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_expand_group_by_parent",
+          "tags": ["esql_nested_expand"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_expand_group_by_child",
+          "tags": ["esql_nested_expand"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_expand_limit",
+          "tags": ["esql_nested_expand"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_expand_parent_filter",
+          "tags": ["esql_nested_expand"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+        {
+          "operation": "nested_expand_top_n",
+          "tags": ["esql_nested_expand"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        }
+      ]
+    },
+    {
+      "name": "esql_nested_matrix",
+      "description": "Indexes parents whose nested children vary in count (most 20 to 100, the rest spread up to 10,000), in the share of children that match items.sku == \"a\" and in where those children sit, then benchmarks ES|QL NESTED_ANY by child count range, selectivity and position, and NESTED_EXPAND on the largest parents.",
+      "default": false,
+      "schedule": [
+        {{ setup("nested_matrix", "index-nested-matrix") }}
+{% for label in ["lt20", "20_100", "100_1000", "1000_5000", "gte5000"] %}
+{% for shape in ["native", "compute", "mixed"] %}
+        {
+          "operation": "nested_matrix_children_{{ label }}_{{ shape }}",
+          "tags": ["esql_nested_matrix"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+{% endfor %}
+{% endfor %}
+{% for selectivity in [0, 1, 10, 50, 100] %}
+{% for shape in ["native", "mixed"] %}
+        {
+          "operation": "nested_matrix_selectivity_{{ selectivity }}_{{ shape }}",
+          "tags": ["esql_nested_matrix"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+{% endfor %}
+{% endfor %}
+{% for position in ["early", "late", "random"] %}
+{% for shape in ["native", "mixed"] %}
+        {
+          "operation": "nested_matrix_position_{{ position }}_{{ shape }}",
+          "tags": ["esql_nested_matrix"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        },
+{% endfor %}
+{% endfor %}
+{% for label in ["gte1000", "gte5000"] %}
+{% set label_last = loop.last %}
+{% for kind in ["count", "native"] %}
+        {
+          "operation": "nested_matrix_expand_{{ label }}_{{ kind }}",
+          "tags": ["esql_nested_matrix"],
+          "clients": {{query_clients | default(1)}},
+          "warmup-iterations": 20,
+          "iterations": {{query_iterations | default(100)}}
+        }{% if not (label_last and loop.last) %},{% endif %}
+{% endfor %}
+{% endfor %}
+      ]
+    }

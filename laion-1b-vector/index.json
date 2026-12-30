@@ -1,0 +1,62 @@
+{% set p_include_non_serverless_index_settings = (include_non_serverless_index_settings | default(build_flavor != "serverless")) %}
+{% set p_dataset = dataset | default("1b") %}
+{% set p_default_shards = {"1m": 1, "10m": 1, "100m": 2, "1b": 20}[p_dataset] | default(20) %}
+{% set p_index_mode = index_mode | default("vectordb_document") %}
+
+{
+{%- set comma = joiner(",") -%}
+  "settings": {
+    "index": {
+      {% if p_index_mode %}
+      {{comma()}}
+      "mode": {{ p_index_mode | tojson }}
+      {% endif %}
+      {# non-serverless-index-settings-marker-start #}{%- if build_flavor != "serverless" or serverless_operator == true -%}
+      {%- if index_refresh_interval is defined %}
+      {{comma()}}
+      "refresh_interval": {{ index_refresh_interval | tojson }}
+      {%- endif %}
+      {% if p_include_non_serverless_index_settings %}
+      {{comma()}}
+      "number_of_shards": {{ number_of_shards | default(p_default_shards) }},
+      "number_of_replicas": {{ number_of_replicas | default(0) }}
+      {% endif %}
+      {% if enable_experimental_features | default(false) %}
+      {{comma()}}
+      "dense_vector.experimental_features": true
+      {% endif %}
+      {%- endif -%}{# non-serverless-index-settings-marker-end #}
+    }
+  },
+  "mappings": {
+    "dynamic": false,
+    "properties": {
+      "vid": {
+        "type": "integer",
+        "index": false,
+        "doc_values": true
+      },
+      "emb": {
+        "type": "dense_vector",
+        {% if vector_index_element_type is defined %}
+        "element_type": {{ vector_index_element_type | tojson }},
+        {% endif %}
+        "dims": 768,
+        "index": true,
+        "similarity": "dot_product",
+        "index_options": {
+          "type": {{ vector_index_type | default("bbq_hnsw") | tojson }}
+          {%- if hnsw_m is defined %},
+          "m": {{ hnsw_m }}
+          {%- endif %}
+          {%- if hnsw_ef_construction is defined %},
+          "ef_construction": {{ hnsw_ef_construction }}
+          {%- endif %}
+          {%- if vector_index_on_disk_rescore is defined %},
+          "on_disk_rescore": {{ vector_index_on_disk_rescore | tojson }}
+          {%- endif %}
+        }
+      }
+    }
+  }
+}

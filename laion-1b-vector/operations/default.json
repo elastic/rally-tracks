@@ -1,0 +1,63 @@
+{%- set p_dataset = dataset | default("1b") %}
+{%- set p_corpora = corpora | default(["laion-" ~ p_dataset]) %}
+{%- if p_corpora is string %}{% set p_corpora = [p_corpora] %}{% endif %}
+{#- ground truth only matches a single fully ingested corpus; otherwise recall needs recall_ground_truth_file #}
+{%- if recall_ground_truth_file is defined %}
+{%- set p_ground_truth_file = recall_ground_truth_file %}
+{%- elif p_corpora | length == 1 and (ingest_percentage | default(100) | float) >= 100 %}
+{%- set p_ground_truth_file = {"laion-1b": "queries-recall.json.bz2", "laion-100m": "queries-recall-100m.json.bz2", "laion-10m": "queries-recall-10m.json.bz2", "laion-1m": "queries-recall-1m.json.bz2"}.get(p_corpora[0]) %}
+{%- else %}
+{%- set p_ground_truth_file = none %}
+{%- endif %}
+{%- set p_search_ops = (search_ops | default([(10, 30), (10, 50), (10, 100), (10, 200), (10, 500), (100, 300), (100, 1000)])) %}
+{
+  "name": "create-index",
+  "operation-type": "create-index",
+  "settings": {{ index_settings | default({}) | tojson }}
+},
+{
+  "name": "check-cluster-health",
+  "operation-type": "cluster-health",
+  "request-params": {
+    "wait_for_status": "green"
+  },
+  "retry-until-success": true
+},
+{
+  "name": "index-append",
+  "operation-type": "bulk",
+  "corpora": {{ p_corpora | tojson }},
+  "bulk-size": {{ bulk_size | default(500) }},
+  "ingest-percentage": {{ ingest_percentage | default(100) }}
+}
+{%- for op in p_search_ops %},
+{
+  "name": "knn-search-{{ op[0] }}-{{ op[1] }}",
+  "operation-type": "search",
+  "param-source": "knn-param-source",
+  "k": {{ op[0] }},
+  "num-candidates": {{ op[1] }}
+  {%- if oversample_rescore is defined %},
+  "oversample-rescore": {{ oversample_rescore }}
+  {%- endif %}
+}
+{%- if p_ground_truth_file and op[0] <= 100 %},
+{
+  "name": "knn-recall-{{ op[0] }}-{{ op[1] }}",
+  "operation-type": "knn-recall",
+  "param-source": "knn-recall-param-source",
+  "ground-truth-file": {{ p_ground_truth_file | tojson }},
+  "k": {{ op[0] }},
+  "num-candidates": {{ op[1] }}
+  {%- if oversample_rescore is defined %},
+  "oversample-rescore": {{ oversample_rescore }}
+  {%- endif %}
+  {%- if recall_num_queries is defined %},
+  "num-queries": {{ recall_num_queries }}
+  {%- endif %}
+  {%- if recall_scores_reliable is defined %},
+  "scores-reliable": {{ recall_scores_reliable | tojson }}
+  {%- endif %}
+}
+{%- endif %}
+{%- endfor %}

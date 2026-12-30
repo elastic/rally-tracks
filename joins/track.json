@@ -1,4 +1,16 @@
 {% import "rally.helpers" as rally with context %}
+{% set lookup_indices = [
+  "lookup_idx_1_f2_x10000",
+  "lookup_idx_1000_f10",
+  "lookup_idx_100000_f10",
+  "lookup_idx_100000_f10_x10",
+  "lookup_idx_200000_f10",
+  "lookup_idx_500000_f10",
+  "lookup_idx_1000000_f10",
+  "lookup_idx_5000000_f10",
+  "lookup_idx_100000000_f10",
+  "lookup_idx_1000_100000_200000_f10"
+] %}
 
 {
   "version": 2,
@@ -8,46 +20,12 @@
       "name": "join_base_idx",
       "body": "index-join_base_idx.json"
     },
+    {% for index in lookup_indices %}
     {
-      "name": "lookup_idx_1_f2_x10000",
-      "body": "index-lookup_idx_1_f2_x10000.json"
-    },
-    {
-      "name": "lookup_idx_1000_f10",
-      "body": "index-lookup_idx_1000_f10.json"
-    },
-    {
-      "name": "lookup_idx_100000_f10",
-      "body": "index-lookup_idx_100000_f10.json"
-    },
-    {
-      "name": "lookup_idx_100000_f10_x10",
-      "body": "index-lookup_idx_100000_f10_x10.json"
-    },
-    {
-      "name": "lookup_idx_200000_f10",
-      "body": "index-lookup_idx_200000_f10.json"
-    },
-    {
-      "name": "lookup_idx_500000_f10",
-      "body": "index-lookup_idx_500000_f10.json"
-    },
-    {
-      "name": "lookup_idx_1000000_f10",
-      "body": "index-lookup_idx_1000000_f10.json"
-    },
-    {
-      "name": "lookup_idx_5000000_f10",
-      "body": "index-lookup_idx_5000000_f10.json"
-    },
-    {
-      "name": "lookup_idx_100000000_f10",
-      "body": "index-lookup_idx_100000000_f10.json"
-    },
-    {
-      "name": "lookup_idx_1000_100000_200000_f10",
-      "body": "index-lookup_idx_1000_100000_200000_f10.json"
-    }
+      "name": "{{ index }}",
+      "body": "index-{{ index }}.json"
+    }{% if not loop.last %},{% endif %}
+    {% endfor %}
   ],
   "corpora": [
     {

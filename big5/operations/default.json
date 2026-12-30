@@ -836,4 +836,25 @@
           }
         ]
       }
+    },
+    {
+      "name": "query-string-in-range-absent-term-leading-wildcard",
+      "operation-type": "search",
+      "param-source": "big5-term-filter-leading-wildcard",
+      "filter-type": "term",
+      "term-value": "mmmmmmmm"
+    },
+    {
+      "name": "query-string-out-of-range-absent-term-leading-wildcard",
+      "operation-type": "search",
+      "param-source": "big5-term-filter-leading-wildcard",
+      "filter-type": "term",
+      "term-value": "0000"
+    },
+    {
+      "name": "query-string-in-range-absent-single-value-terms-leading-wildcard",
+      "operation-type": "search",
+      "param-source": "big5-term-filter-leading-wildcard",
+      "filter-type": "terms",
+      "term-value": "mmmmmmmm"
     }

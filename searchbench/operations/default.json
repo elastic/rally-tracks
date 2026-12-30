@@ -1,0 +1,590 @@
+{
+  "name": "index-otel-logs",
+  "operation-type": "bulk",
+  "corpora": "textbench-corpus",
+  "bulk-size": {{ bulk_size | default(10000) }},
+  "ingest-percentage": {{ ingest_percentage | default(100) }}
+},
+{
+  "name": "index-trace-lookup",
+  "operation-type": "bulk",
+  "corpora": "searchbench-trace-lookup",
+  "bulk-size": {{ bulk_size | default(10000) }},
+  "ingest-percentage": 100
+},
+{# LOOKUP JOIN probes each segment, so background merges would make runs incomparable. #}
+{
+  "name": "force-merge-trace-lookup",
+  "operation-type": "force-merge",
+  "index": "trace_lookup",
+  "max-num-segments": 1,
+  "request-timeout": 7200
+},
+{
+  "name": "refresh-trace-lookup",
+  "operation-type": "refresh",
+  "index": "trace_lookup"
+},
+{
+  "name": "wait-until-merges-finish",
+  "operation-type": "index-stats",
+  "index": "_all",
+  "condition": {
+    "path": "_all.total.merges.current",
+    "expected-value": 0
+  },
+  "retry-until-success": true,
+  "include-in-reporting": false
+},
+    {# Q01 #}
+    {
+      "name": "q01_count_term",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"error\") | STATS count()"
+    },
+    {# Q02 #}
+    {
+      "name": "q02_count_term",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"payment\") | STATS count()"
+    },
+    {# Q03 #}
+    {
+      "name": "q03_count_and",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"failed order\", {\"operator\": \"and\"}) | STATS count()"
+    },
+    {# Q04 #}
+    {
+      "name": "q04_count_and",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"failed charge card cache\", {\"operator\": \"and\"}) | STATS count()"
+    },
+    {# Q05 #}
+    {
+      "name": "q05_count_and",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"failed send order confirmation email service expected post\", {\"operator\": \"and\"}) | STATS count()"
+    },
+    {# Q06 #}
+    {
+      "name": "q06_count_or",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"error failed\", {\"operator\": \"or\"}) | STATS count()"
+    },
+    {# Q07 #}
+    {
+      "name": "q07_count_or",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"connection request conversion post\", {\"operator\": \"or\"}) | STATS count()"
+    },
+    {# Q08 #}
+    {
+      "name": "q08_count_or",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"payment exception refused send confirmation email expected deadline\", {\"operator\": \"or\"}) | STATS count()"
+    },
+    {# Q09 #}
+    {
+      "name": "q09_count_or_minmatch",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"error failed charge cache\", {\"minimum_should_match\": 2}) | STATS count()"
+    },
+    {# Q10 #}
+    {
+      "name": "q10_count_phrase",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH_PHRASE(Body, \"place order\") | STATS count()"
+    },
+    {# Q11 #}
+    {
+      "name": "q11_count_phrase",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH_PHRASE(Body, \"failed to place order\") | STATS count()"
+    },
+    {# Q12 #}
+    {
+      "name": "q12_count_phrase",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH_PHRASE(Body, \"post to email service expected 200 got 500\") | STATS count()"
+    },
+    {# Q13 #}
+    {
+      "name": "q13_count_phrase_proximity",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE QSTR(\"Body:\\\"failed order\\\"~2\") | STATS count()"
+    },
+    {# Q14 #}
+    {
+      "name": "q14_count_phrase_or",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH_PHRASE(Body, \"failed to place order\") OR MATCH(Body, \"charge\") | STATS count()"
+    },
+    {# Q15 #}
+    {
+      "name": "q15_count_phrase_and",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH_PHRASE(Body, \"failed to place order\") AND MATCH(Body, \"charge\") | STATS count()"
+    },
+    {# Q16 #}
+    {
+      "name": "q16_count_regexp",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE QSTR(\"Body:/charg.*/\") | STATS count()"
+    },
+    {# Q17 #}
+    {
+      "name": "q17_count_regexp",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE QSTR(\"Body:/ord.*/\") | STATS count()"
+    },
+    {# Q18 #}
+    {
+      "name": "q18_count_regexp",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE QSTR(\"Body:/conn.*/\") | STATS count()"
+    },
+    {# Q19 #}
+    {
+      "name": "q19_count_regexp",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE QSTR(\"Body:/c.che/\") | STATS count()"
+    },
+    {# Q20 #}
+    {
+      "name": "q20_count_prefix",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE QSTR(\"Body:conn*\") | STATS count()"
+    },
+    {# Q21 #}
+    {
+      "name": "q21_count_prefix",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE QSTR(\"Body:charg*\") | STATS count()"
+    },
+    {# Q22 #}
+    {
+      "name": "q22_count_fuzzy",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE QSTR(\"Body:connection~1\") | STATS count()"
+    },
+    {# Q23 #}
+    {
+      "name": "q23_count_fuzzy",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE QSTR(\"Body:connection~2\") | STATS count()"
+    },
+    {# Q24 #}
+    {
+      "name": "q24_count_fuzzy_prefix",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE QSTR(\"Body:connection~2\") AND QSTR(\"Body:conn*\") | STATS count()"
+    },
+    {# Q25 #}
+    {
+      "name": "q25_count_like",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE QSTR(\"Body:conn*\") | STATS count()"
+    },
+    {# Q26 #}
+    {
+      "name": "q26_count_like",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE QSTR(\"Body:*tion\") | STATS count()"
+    },
+    {# Q27 #}
+    {
+      "name": "q27_count_like",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE QSTR(\"Body:*nnec*\") | STATS count()"
+    },
+    {# Q28 #}
+    {
+      "name": "q28_count_and_negation",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"error\") AND NOT MATCH(Body, \"cache\") | STATS count()"
+    },
+    {# Q29 #}
+    {
+      "name": "q29_count_or_negation",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"error failed\", {\"operator\": \"or\"}) AND NOT MATCH(Body, \"charge\") | STATS count()"
+    },
+    {# Q30 #}
+    {
+      "name": "q30_count_term_window",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"error\") AND @timestamp >= \"2025-09-23T00:00:00\" AND @timestamp <= \"2025-09-23T06:00:00\" | STATS count()"
+    },
+    {# Q31 #}
+    {
+      "name": "q31_count_and_window",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"failed\") AND ServiceName == \"frontend\" AND @timestamp >= \"2025-09-23T00:00:00\" AND @timestamp <= \"2025-09-23T06:00:00\" | STATS count()"
+    },
+    {# Q32 #}
+    {
+      "name": "q32_count_or_window",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"payment exception refused send confirmation email expected deadline\", {\"operator\": \"or\"}) AND @timestamp >= \"2025-09-23T00:00:00\" AND @timestamp <= \"2025-09-23T06:00:00\" | STATS count()"
+    },
+    {# Q33 #}
+    {
+      "name": "q33_top_k_term",
+      "operation-type": "esql",
+      "query": "FROM otel_logs METADATA _score | WHERE MATCH(Body, \"charge\") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100"
+    },
+    {# Q34 #}
+    {
+      "name": "q34_top_k_term",
+      "operation-type": "esql",
+      "query": "FROM otel_logs METADATA _score | WHERE MATCH(Body, \"connection\") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100"
+    },
+    {# Q35 #}
+    {
+      "name": "q35_top_k_term",
+      "operation-type": "esql",
+      "query": "FROM otel_logs METADATA _score | WHERE MATCH(Body, \"payment\") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100"
+    },
+    {# Q36 #}
+    {
+      "name": "q36_top_k_and",
+      "operation-type": "esql",
+      "query": "FROM otel_logs METADATA _score | WHERE MATCH(Body, \"failed order\", {\"operator\": \"and\"}) | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100"
+    },
+    {# Q37 #}
+    {
+      "name": "q37_top_k_and",
+      "operation-type": "esql",
+      "query": "FROM otel_logs METADATA _score | WHERE MATCH(Body, \"failed charge card cache\", {\"operator\": \"and\"}) | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100"
+    },
+    {# Q38 #}
+    {
+      "name": "q38_top_k_and",
+      "operation-type": "esql",
+      "query": "FROM otel_logs METADATA _score | WHERE MATCH(Body, \"failed send order confirmation email service expected post\", {\"operator\": \"and\"}) | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100"
+    },
+    {# Q39 #}
+    {
+      "name": "q39_top_k_or",
+      "operation-type": "esql",
+      "query": "FROM otel_logs METADATA _score | WHERE MATCH(Body, \"error failed\", {\"operator\": \"or\"}) | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100"
+    },
+    {# Q40 #}
+    {
+      "name": "q40_top_k_or",
+      "operation-type": "esql",
+      "query": "FROM otel_logs METADATA _score | WHERE MATCH(Body, \"connection request conversion post\", {\"operator\": \"or\"}) | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100"
+    },
+    {# Q41 #}
+    {
+      "name": "q41_top_k_or",
+      "operation-type": "esql",
+      "query": "FROM otel_logs METADATA _score | WHERE MATCH(Body, \"payment exception refused send confirmation email expected deadline\", {\"operator\": \"or\"}) | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100"
+    },
+    {# Q42 #}
+    {
+      "name": "q42_top_k_or_minmatch",
+      "operation-type": "esql",
+      "query": "FROM otel_logs METADATA _score | WHERE MATCH(Body, \"error failed charge cache\", {\"minimum_should_match\": 2}) | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100"
+    },
+    {# Q43 #}
+    {
+      "name": "q43_top_k_phrase",
+      "operation-type": "esql",
+      "query": "FROM otel_logs METADATA _score | WHERE MATCH_PHRASE(Body, \"place order\") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100"
+    },
+    {# Q44 #}
+    {
+      "name": "q44_top_k_phrase",
+      "operation-type": "esql",
+      "query": "FROM otel_logs METADATA _score | WHERE MATCH_PHRASE(Body, \"failed to place order\") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100"
+    },
+    {# Q45 #}
+    {
+      "name": "q45_top_k_phrase",
+      "operation-type": "esql",
+      "query": "FROM otel_logs METADATA _score | WHERE MATCH_PHRASE(Body, \"post to email service expected 200 got 500\") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100"
+    },
+    {# Q46 #}
+    {
+      "name": "q46_top_k_regexp",
+      "operation-type": "esql",
+      "query": "FROM otel_logs METADATA _score | WHERE QSTR(\"Body:/conn.*/\") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100"
+    },
+    {# Q47 #}
+    {
+      "name": "q47_top_k_prefix",
+      "operation-type": "esql",
+      "query": "FROM otel_logs METADATA _score | WHERE QSTR(\"Body:charg*\") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100"
+    },
+    {# Q48 #}
+    {
+      "name": "q48_top_k_fuzzy",
+      "operation-type": "esql",
+      "query": "FROM otel_logs METADATA _score | WHERE QSTR(\"Body:connection~1\") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100"
+    },
+    {# Q49 #}
+    {
+      "name": "q49_top_k_fuzzy",
+      "operation-type": "esql",
+      "query": "FROM otel_logs METADATA _score | WHERE QSTR(\"Body:connection~2\") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100"
+    },
+    {# Q50 #}
+    {
+      "name": "q50_top_k_like",
+      "operation-type": "esql",
+      "query": "FROM otel_logs METADATA _score | WHERE QSTR(\"Body:conn*\") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100"
+    },
+    {# Q51 #}
+    {
+      "name": "q51_top_k_phrase_or",
+      "operation-type": "esql",
+      "query": "FROM otel_logs METADATA _score | WHERE MATCH_PHRASE(Body, \"failed to place order\") OR MATCH(Body, \"charge\") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100"
+    },
+    {# Q52 #}
+    {
+      "name": "q52_top_k_and_negation",
+      "operation-type": "esql",
+      "query": "FROM otel_logs METADATA _score | WHERE MATCH(Body, \"error\") AND NOT MATCH(Body, \"cache\") | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100"
+    },
+    {# Q53 #}
+    {
+      "name": "q53_top_k_and_window",
+      "operation-type": "esql",
+      "query": "FROM otel_logs METADATA _score | WHERE MATCH(Body, \"charge\") AND ServiceName == \"payment\" AND @timestamp >= \"2025-09-23T00:00:00\" AND @timestamp <= \"2025-09-23T06:00:00\" | SORT _score DESC | KEEP @timestamp, ServiceName, Body | LIMIT 100"
+    },
+    {# Q54 #}
+    {
+      "name": "q54_group_by_or",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"error failed\", {\"operator\": \"or\"}) | STATS cnt = COUNT() BY SeverityText | SORT cnt DESC"
+    },
+    {# Q55 #}
+    {
+      "name": "q55_group_by_term",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"charge\") | STATS cnt = COUNT() BY SeverityText | SORT cnt DESC"
+    },
+    {# Q56 #}
+    {
+      "name": "q56_group_by_and",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"failed order\", {\"operator\": \"and\"}) | STATS cnt = COUNT() BY SeverityText"
+    },
+    {# Q57 #}
+    {
+      "name": "q57_group_by_or",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"error failed\", {\"operator\": \"or\"}) | STATS cnt = COUNT() BY ScopeName | SORT cnt DESC | LIMIT 20"
+    },
+    {# Q58 #}
+    {
+      "name": "q58_group_by_regexp",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE QSTR(\"Body:/charg.*/\") | STATS cnt = COUNT() BY ScopeName | SORT cnt DESC | LIMIT 20"
+    },
+    {# Q59 #}
+    {
+      "name": "q59_group_by_fuzzy",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE QSTR(\"Body:connection~1\") | STATS cnt = COUNT() BY ScopeName | SORT cnt DESC | LIMIT 20"
+    },
+    {# Q60 #}
+    {
+      "name": "q60_group_by_or",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"error failed\", {\"operator\": \"or\"}) | STATS cnt = COUNT() BY ScopeName"
+    },
+    {# Q61 #}
+    {
+      "name": "q61_group_by_term",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"error\") | STATS cnt = COUNT() BY minute = BUCKET(@timestamp, 1 MINUTE) | SORT minute ASC"
+    },
+    {# Q62 #}
+    {
+      "name": "q62_group_by_and",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"failed order\", {\"operator\": \"and\"}) | STATS cnt = COUNT() BY minute = BUCKET(@timestamp, 1 MINUTE) | SORT minute ASC"
+    },
+    {# Q63 #}
+    {
+      "name": "q63_group_by_phrase",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH_PHRASE(Body, \"failed to place order\") | STATS cnt = COUNT() BY minute = BUCKET(@timestamp, 1 MINUTE) | SORT minute ASC"
+    },
+    {# Q64 #}
+    {
+      "name": "q64_group_by_or",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"error failed charge\", {\"operator\": \"or\"}) | STATS cnt = COUNT() BY minute = BUCKET(@timestamp, 1 MINUTE) | SORT minute ASC"
+    },
+    {# Q65 #}
+    {
+      "name": "q65_group_by_term",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"error\") | STATS cnt = COUNT() BY minute = BUCKET(@timestamp, 1 MINUTE)"
+    },
+    {# Q66 #}
+    {
+      "name": "q66_group_by_and",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"failed\") AND ServiceName == \"frontend\" | STATS cnt = COUNT() BY SeverityText | SORT cnt DESC"
+    },
+    {# Q67 #}
+    {
+      "name": "q67_group_by_or",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"error failed\", {\"operator\": \"or\"}) | STATS cnt = COUNT() BY SeverityText, ScopeName | SORT cnt DESC | LIMIT 20"
+    },
+    {# Q68 #}
+    {
+      "name": "q68_recent_and_window",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"failed order\", {\"operator\": \"and\"}) AND ServiceName == \"checkout\" AND @timestamp >= \"2025-09-23T00:00:00\" AND @timestamp <= \"2025-09-23T00:30:00\" | SORT @timestamp DESC | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100"
+    },
+    {# Q69 #}
+    {
+      "name": "q69_recent_or_window",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"error failed charge\", {\"operator\": \"or\"}) AND SeverityNumber >= 13 AND @timestamp >= \"2025-09-23T00:00:00\" AND @timestamp <= \"2025-09-23T00:30:00\" | SORT @timestamp DESC | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100"
+    },
+    {# Q70 #}
+    {
+      "name": "q70_recent_term_window",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"error\") AND @timestamp >= \"2025-09-23T00:00:00\" AND @timestamp <= \"2025-09-23T06:00:00\" | SORT @timestamp DESC | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100"
+    },
+    {# Q71 #}
+    {
+      "name": "q71_recent_phrase_window",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH_PHRASE(Body, \"failed to place order\") AND @timestamp >= \"2025-09-23T00:00:00\" AND @timestamp <= \"2025-09-23T06:00:00\" | SORT @timestamp DESC | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100"
+    },
+    {# Q72 #}
+    {
+      "name": "q72_recent_and_window",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"charge\") AND ServiceName == \"payment\" AND @timestamp >= \"2025-09-23T00:00:00\" AND @timestamp <= \"2025-09-23T00:30:00\" | SORT @timestamp DESC | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100"
+    },
+    {# Q73 #}
+    {
+      "name": "q73_recent_window",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE ServiceName == \"cart\" AND @timestamp >= \"2025-09-23T00:00:00\" AND @timestamp <= \"2025-09-23T00:30:00\" | SORT @timestamp DESC | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100"
+    },
+    {# Q74 #}
+    {
+      "name": "q74_recent_regexp_window",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE QSTR(\"Body:/charg.*/\") AND @timestamp >= \"2025-09-23T00:00:00\" AND @timestamp <= \"2025-09-23T06:00:00\" | SORT @timestamp DESC | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100"
+    },
+    {# Q75 #}
+    {
+      "name": "q75_recent_or_window",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"connection request conversion\", {\"operator\": \"or\"}) AND @timestamp >= \"2025-09-23T00:00:00\" AND @timestamp <= \"2025-09-23T00:30:00\" | SORT @timestamp DESC | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100"
+    },
+    {# Q76 #}
+    {
+      "name": "q76_recent_and_window",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"failed order\", {\"operator\": \"and\"}) AND ServiceName == \"checkout\" AND @timestamp >= \"2025-09-23T00:00:00\" AND @timestamp <= \"2025-09-23T00:30:00\" | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100"
+    },
+    {# Q77 #}
+    {
+      "name": "q77_recent_or_window",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"error failed charge\", {\"operator\": \"or\"}) AND SeverityNumber >= 13 AND @timestamp >= \"2025-09-23T00:00:00\" AND @timestamp <= \"2025-09-23T00:30:00\" | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100"
+    },
+    {# Q78 #}
+    {
+      "name": "q78_recent_term_window",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"error\") AND @timestamp >= \"2025-09-23T00:00:00\" AND @timestamp <= \"2025-09-23T06:00:00\" | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100"
+    },
+    {# Q79 #}
+    {
+      "name": "q79_recent_phrase_window",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH_PHRASE(Body, \"failed to place order\") AND @timestamp >= \"2025-09-23T00:00:00\" AND @timestamp <= \"2025-09-23T06:00:00\" | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100"
+    },
+    {# Q80 #}
+    {
+      "name": "q80_recent_and_window",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"charge\") AND ServiceName == \"payment\" AND @timestamp >= \"2025-09-23T00:00:00\" AND @timestamp <= \"2025-09-23T00:30:00\" | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100"
+    },
+    {# Q81 #}
+    {
+      "name": "q81_recent_window",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE ServiceName == \"cart\" AND @timestamp >= \"2025-09-23T00:00:00\" AND @timestamp <= \"2025-09-23T00:30:00\" | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100"
+    },
+    {# Q82 #}
+    {
+      "name": "q82_recent_regexp_window",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE QSTR(\"Body:/charg.*/\") AND @timestamp >= \"2025-09-23T00:00:00\" AND @timestamp <= \"2025-09-23T06:00:00\" | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100"
+    },
+    {# Q83 #}
+    {
+      "name": "q83_recent_or_window",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"connection request conversion\", {\"operator\": \"or\"}) AND @timestamp >= \"2025-09-23T00:00:00\" AND @timestamp <= \"2025-09-23T00:30:00\" | KEEP @timestamp, ServiceName, SeverityText, Body | LIMIT 100"
+    },
+    {# Q84 #}
+    {
+      "name": "q84_join_term",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE ServiceName == \"frontend\" AND MATCH(Body, \"failed\") | LOOKUP JOIN trace_lookup ON TraceId | WHERE has_payment == true | STATS BY TraceId | STATS traces = COUNT(*)"
+    },
+    {# Q85 #}
+    {
+      "name": "q85_join_or",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"error failed\", {\"operator\": \"or\"}) | LOOKUP JOIN trace_lookup ON TraceId | WHERE has_payment == true | STATS BY TraceId | STATS traces = COUNT(*)"
+    },
+    {# Q86 #}
+    {
+      "name": "q86_join_phrase",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH_PHRASE(Body, \"failed to place order\") | LOOKUP JOIN trace_lookup ON TraceId | WHERE has_payment == true | STATS BY TraceId | STATS traces = COUNT(*)"
+    },
+    {# Q87 #}
+    {
+      "name": "q87_join_regexp",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE QSTR(\"Body:/charg.*/\") | LOOKUP JOIN trace_lookup ON TraceId | WHERE has_frontend == true | STATS BY TraceId | STATS traces = COUNT(*)"
+    },
+    {# Q88 #}
+    {
+      "name": "q88_join_and",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"failed order\", {\"operator\": \"and\"}) | LOOKUP JOIN trace_lookup ON TraceId | WHERE has_cart == true | STATS BY TraceId | STATS traces = COUNT(*)"
+    },
+    {# Q89 #}
+    {
+      "name": "q89_join_or",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"connection request\", {\"operator\": \"or\"}) | LOOKUP JOIN trace_lookup ON TraceId | WHERE has_frontend == true | STATS BY TraceId | STATS traces = COUNT(*)"
+    },
+    {# Q90 #}
+    {
+      "name": "q90_join_and",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"charge request\", {\"operator\": \"and\"}) | LOOKUP JOIN trace_lookup ON TraceId | WHERE has_frontend == true | STATS BY TraceId | STATS traces = COUNT(*)"
+    },
+    {# Q91 #}
+    {
+      "name": "q91_join_term",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE MATCH(Body, \"order\") | LOOKUP JOIN trace_lookup ON TraceId | WHERE has_payment == true | STATS BY TraceId | STATS traces = COUNT(*)"
+    },
+    {# Q92 #}
+    {
+      "name": "q92_join_prefix",
+      "operation-type": "esql",
+      "query": "FROM otel_logs | WHERE QSTR(\"Body:charg*\") | LOOKUP JOIN trace_lookup ON TraceId | WHERE has_frontend == true | STATS BY TraceId | STATS traces = COUNT(*)"
+    }

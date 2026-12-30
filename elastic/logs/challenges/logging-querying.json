@@ -219,6 +219,205 @@
       "iterations": 50,
       "tags": ["string-skipper", "control"]
     },
+    {
+      "operation": "string-sorted-range-default-threshold",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["string-skipper", "default-threshold", "sorted"]
+    },
+    {
+      "operation": "string-dict-terms-disjoint-default-threshold",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["string-skipper", "default-threshold", "clustered-dict"]
+    },
+    {
+      "operation": "string-plain-terms-disjoint-default-threshold",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["string-skipper", "default-threshold", "clustered-plain"]
+    },
+    {
+      "operation": "string-clustered-term-2pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["string-skipper", "ordinal-skip", "clustered"]
+    },
+    {
+      "operation": "string-clustered-terms-6pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["string-skipper", "ordinal-skip", "clustered"]
+    },
+    {
+      "operation": "string-clustered-range-23pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["string-skipper", "ordinal-skip", "clustered"]
+    },
+{%- if p_time_ordered_string_window %}
+    {
+      "operation": "string-time-ordered-range-100pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["string-skipper", "chunk-bounds", "time-ordered"]
+    },
+    {
+      "operation": "string-time-ordered-range-50pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["string-skipper", "chunk-bounds", "time-ordered"]
+    },
+    {
+      "operation": "string-time-ordered-range-5pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["string-skipper", "chunk-bounds", "time-ordered"]
+    },
+    {
+      "operation": "string-time-ordered-prefix-3pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["string-skipper", "chunk-bounds", "time-ordered"]
+    },
+    {
+      "operation": "string-time-ordered-term",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["string-skipper", "chunk-bounds", "time-ordered"]
+    },
+    {
+      "operation": "string-time-ordered-terms-8",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["string-skipper", "chunk-bounds", "time-ordered"]
+    },
+{%- endif %}
+    {
+      "operation": "string-unordered-term-1pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["string-skipper", "control", "unordered"]
+    },
+    {
+      "operation": "string-unordered-prefix-1pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["string-skipper", "control", "unordered"]
+    },
+{%- endif %}
+{%- if p_include_string_skipper_queries and p_include_esql_queries and p_mapping == "mapped" %}
+    {
+      "operation": "esql_string_range_group_by",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["esql", "string-skipper", "range"]
+    },
+    {
+      "operation": "esql_string_min_max_sorted",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["esql", "string-skipper", "min-max"]
+    },
+    {
+      "operation": "esql_string_clustered_term_2pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["esql", "string-skipper", "ordinal-skip", "clustered"]
+    },
+{%- if p_time_ordered_string_window %}
+    {
+      "operation": "esql_string_time_ordered_range_5pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["esql", "string-skipper", "chunk-bounds", "time-ordered"]
+    },
+    {
+      "operation": "esql_string_time_ordered_starts_with_3pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["esql", "string-skipper", "chunk-bounds", "time-ordered"]
+    },
+    {
+      "operation": "esql_string_time_ordered_term",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["esql", "string-skipper", "chunk-bounds", "time-ordered"]
+    },
+{%- endif %}
+    {
+      "operation": "esql_string_unordered_term_1pct",
+      "clients": 1,
+      "warmup-iterations": 20,
+      "iterations": 200,
+      "tags": ["esql", "string-skipper", "control", "unordered"]
+    },
+{%- endif %}
+{%- if p_include_esql_queries and p_mapping == "mapped" %}
+    {
+      "operation": "esql_string_like_text_count",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["esql", "string", "like"]
+    },
+    {
+      "operation": "esql_string_byte_length_filter",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["esql", "string", "byte-length"]
+    },
+    {
+      "operation": "esql_string_count_keyword",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["esql", "string", "count"]
+    },
+{%- endif %}
+{%- if p_mapping == "mapped" %}
+    {
+      "operation": "wildcard-field-term",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["wildcard-field"]
+    },
+    {
+      "operation": "wildcard-field-wildcard",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["wildcard-field"]
+    },
+    {
+      "operation": "wildcard-field-regex",
+      "clients": 1,
+      "warmup-iterations": 10,
+      "iterations": 50,
+      "tags": ["wildcard-field"]
+    },
 {%- endif %}
     {
       "name": "logging-queries",

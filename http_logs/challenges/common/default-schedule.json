@@ -103,6 +103,10 @@
         { "operation": "term", "name": "term-from-source-using-index-of",   "warmup-iterations": 50, "iterations": 10, "target-throughput": 0.01, "tags": ["search", "term", "from-source",   "using-index-of"] },
         { "operation": "term", "name": "term-from-keyword-using-index-of",  "warmup-iterations": 50, "iterations": 10, "target-throughput": 0.01, "tags": ["search", "term", "from-keyword",  "using-index-of"] },
         { "operation": "term", "name": "term-from-wildcard-using-index-of", "warmup-iterations": 50, "iterations": 10, "target-throughput": 0.01, "tags": ["search", "term", "from-wildcard", "using-index-of"] },
+        { "operation": "wildcard-from-wildcard", "warmup-iterations": {{ wildcard_query_warmup_iterations | default(50) }}, "iterations": {{ wildcard_query_iterations | default(10) }}, "tags": ["search", "wildcard", "from-wildcard", "using-ngrams"] },
+        { "operation": "wildcard-from-wildcard-selective", "warmup-iterations": {{ wildcard_query_warmup_iterations | default(50) }}, "iterations": {{ wildcard_query_iterations | default(10) }}, "tags": ["search", "wildcard", "from-wildcard", "using-ngrams"] },
+        { "operation": "regex-from-wildcard-selective", "warmup-iterations": {{ wildcard_query_warmup_iterations | default(50) }}, "iterations": {{ wildcard_query_iterations | default(10) }}, "tags": ["search", "regex", "from-wildcard", "using-ngrams"] },
+        { "operation": "regex-from-wildcard", "warmup-iterations": {{ wildcard_query_warmup_iterations | default(50) }}, "iterations": {{ wildcard_query_iterations | default(10) }}, "tags": ["search", "regex", "from-wildcard", "using-ngrams"] },
 {%- else %}
         {
           "name": "term",

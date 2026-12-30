@@ -42,7 +42,7 @@
       "operation-type": "bulk",
       "indices": ["lookup_idx_100000_f10_x10"],
       "bulk-size": {{bulk_size | default(10000)}},
-      "ingest-percentage": {{ingest_percentage | default(100)}}
+      "ingest-percentage": 100
     },
     {
       "name": "index-lookup-1m",
@@ -71,6 +71,19 @@
       "indices": ["lookup_idx_1000_100000_200000_f10"],
       "bulk-size": {{bulk_size | default(10000)}},
       "ingest-percentage": {{ingest_percentage | default(100)}}
+    },
+    {# LOOKUP JOIN probes each segment, so background merges would make runs incomparable. #}
+    {
+      "name": "force-merge-lookup-indices",
+      "operation-type": "force-merge",
+      "index": "{{ lookup_indices | join(',') }}",
+      "max-num-segments": 1,
+      "request-timeout": 7200
+    },
+    {
+      "name": "refresh-after-force-merge",
+      "operation-type": "refresh",
+      "index": "{{ lookup_indices | join(',') }}"
     },
 
 

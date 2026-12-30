@@ -1,0 +1,66 @@
+{% import "rally.helpers" as rally with context %}
+{% set p_base_url = base_url | default("https://rally-tracks.elastic.co/textbench") -%}
+{% set p_lookup_base_url = lookup_base_url | default("https://rally-tracks.elastic.co/searchbench") -%}
+
+{
+  "version": 2,
+  "description": "SearchBench ES|QL full-text search workload on OTel logs, by default in logsdb_columnar index mode",
+  "composable-templates": [
+    {
+      "name": "otel_logs",
+      "template": "index_template.json",
+      "delete-matching-indices": true,
+      "index-pattern": "otel_logs*"
+    },
+    {
+      "name": "trace_lookup",
+      "template": "trace_lookup_template.json",
+      "delete-matching-indices": true,
+      "index-pattern": "trace_lookup*"
+    }
+  ],
+  {# Rally accepts either indices or data streams. trace_lookup is a lookup mode index: it is listed here only so that its corpus has a bulk target, and Rally loads it with create actions. #}
+  "data-streams": [
+    {
+      "name": "otel_logs"
+    },
+    {
+      "name": "trace_lookup"
+    }
+  ],
+
+  "corpora": [
+    {
+      "name": "textbench-corpus",
+      "base-url": "{{ p_base_url }}",
+      "documents": [
+        {
+          "target-data-stream": "otel_logs",
+          "source-file": "otel-logs.json.zst",
+          "document-count": 1000000000,
+          "compressed-bytes": 22376439888,
+          "uncompressed-bytes": 1191982068741
+        }
+      ]
+    },
+    {
+      "name": "searchbench-trace-lookup",
+      "base-url": "{{ p_lookup_base_url }}",
+      "documents": [
+        {
+          "target-data-stream": "trace_lookup",
+          "source-file": "trace_lookup.json.bz2",
+          "document-count": 91800359,
+          "compressed-bytes": 1592229880,
+          "uncompressed-bytes": 9522275454
+        }
+      ]
+    }
+  ],
+  "operations": [
+    {{ rally.collect(parts="operations/*.json") }}
+  ],
+  "challenges": [
+    {{ rally.collect(parts="challenges/*.json") }}
+  ]
+}

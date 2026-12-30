@@ -1,0 +1,163 @@
+{
+  "name": "string-time-ordered-range-100pct",
+  "operation-type": "search",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "index": "logs-postgresql.log-default",
+  "request-params": {
+    "track_total_hits": "true",
+    "request_cache": "false"
+  },
+  "body": {
+    "size": 0,
+    "query": {
+      "range": {
+        "postgresql.log.timestamp": {
+          "gte": "2020-01-01 00:00:00"
+        }
+      }
+    }
+  }
+},
+{
+  "name": "string-time-ordered-range-50pct",
+  "operation-type": "search",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "index": "logs-postgresql.log-default",
+  "request-params": {
+    "track_total_hits": "true",
+    "request_cache": "false"
+  },
+  "body": {
+    "size": 0,
+    "query": {
+      "range": {
+        "postgresql.log.timestamp": {
+          "gte": "2020-01-01 11:22:42.025 UTC"
+        }
+      }
+    }
+  }
+},
+{
+  "name": "string-time-ordered-range-5pct",
+  "operation-type": "search",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "index": "logs-postgresql.log-default",
+  "request-params": {
+    "track_total_hits": "true",
+    "request_cache": "false"
+  },
+  "body": {
+    "size": 0,
+    "query": {
+      "range": {
+        "postgresql.log.timestamp": {
+          "gte": "2020-01-01 21:03:13.946 UTC"
+        }
+      }
+    }
+  }
+},
+{
+  "name": "string-time-ordered-prefix-3pct",
+  "operation-type": "search",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "index": "logs-postgresql.log-default",
+  "request-params": {
+    "track_total_hits": "true",
+    "request_cache": "false"
+  },
+  "body": {
+    "size": 0,
+    "query": {
+      "prefix": {
+        "postgresql.log.timestamp": {
+          "value": "2020-01-01 09"
+        }
+      }
+    }
+  }
+},
+{
+  "name": "string-time-ordered-term",
+  "operation-type": "search",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "index": "logs-postgresql.log-default",
+  "request-params": {
+    "track_total_hits": "true",
+    "request_cache": "false"
+  },
+  "body": {
+    "size": 0,
+    "query": {
+      "term": {
+        "postgresql.log.timestamp": "2020-01-01 11:22:43.157 UTC"
+      }
+    }
+  }
+},
+{
+  "name": "string-time-ordered-terms-8",
+  "operation-type": "search",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "index": "logs-postgresql.log-default",
+  "request-params": {
+    "track_total_hits": "true",
+    "request_cache": "false"
+  },
+  "body": {
+    "size": 0,
+    "query": {
+      "terms": {
+        "postgresql.log.timestamp": [
+          "2020-01-01 00:50:11.930 UTC",
+          "2020-01-01 03:52:54.334 UTC",
+          "2020-01-01 04:20:08.977 UTC",
+          "2020-01-01 08:00:50.710 UTC",
+          "2020-01-01 11:22:43.157 UTC",
+          "2020-01-01 15:54:26.807 UTC",
+          "2020-01-01 17:16:39.951 UTC",
+          "2020-01-01 17:49:54.539 UTC"
+        ]
+      }
+    }
+  }
+},
+{
+  "name": "string-unordered-term-1pct",
+  "operation-type": "search",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "index": "logs-postgresql.log-default",
+  "request-params": {
+    "track_total_hits": "true",
+    "request_cache": "false"
+  },
+  "body": {
+    "size": 0,
+    "query": {
+      "term": {
+        "postgresql.log.query": "SELECT cost, selling_price FROM products WHERE id=$1"
+      }
+    }
+  }
+},
+{
+  "name": "string-unordered-prefix-1pct",
+  "operation-type": "search",
+  "clear-blob-cache": {{ p_clear_blob_cache | tojson }},
+  "index": "logs-postgresql.log-default",
+  "request-params": {
+    "track_total_hits": "true",
+    "request_cache": "false"
+  },
+  "body": {
+    "size": 0,
+    "query": {
+      "prefix": {
+        "postgresql.log.query": {
+          "value": "SET SESSION"
+        }
+      }
+    }
+  }
+}

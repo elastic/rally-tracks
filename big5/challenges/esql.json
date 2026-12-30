@@ -212,6 +212,36 @@
       "clients": {{ query_clients | default(1) }},
       "warmup-iterations": {{ warmup_iterations | default(100) }},
       "iterations": {{ iterations | default(1000) }}
+    },
+    {
+      "operation": "esql_keyword_needle_single_match",
+      "clients": {{ query_clients | default(1) }},
+      "warmup-iterations": {{ warmup_iterations | default(100) }},
+      "iterations": {{ iterations | default(1000) }}
+    },
+    {
+      "operation": "esql_keyword_needle_few_matches",
+      "clients": {{ query_clients | default(1) }},
+      "warmup-iterations": {{ warmup_iterations | default(100) }},
+      "iterations": {{ iterations | default(1000) }}
+    },
+    {
+      "operation": "esql_keyword_needle_in",
+      "clients": {{ query_clients | default(1) }},
+      "warmup-iterations": {{ warmup_iterations | default(100) }},
+      "iterations": {{ iterations | default(1000) }}
+    },
+    {
+      "operation": "esql_keyword_needle_conjunction",
+      "clients": {{ query_clients | default(1) }},
+      "warmup-iterations": {{ warmup_iterations | default(100) }},
+      "iterations": {{ iterations | default(1000) }}
+    },
+    {
+      "operation": "esql_keyword_needle_no_match",
+      "clients": {{ query_clients | default(1) }},
+      "warmup-iterations": {{ warmup_iterations | default(100) }},
+      "iterations": {{ iterations | default(1000) }}
     }
   ]
 }

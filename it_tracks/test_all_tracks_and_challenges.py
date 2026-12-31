@@ -45,6 +45,7 @@ class TestTrackRepository:
     snapshot_only_challenges = {
         "eql": ["esql-eql-command"],
         "esql": ["esql_nested_any", "esql_nested_expand", "esql_nested_matrix"],
+        "nyc_taxis": ["esql-into"],
         "wikipedia": ["esql-full-text-functions"],
     }
 

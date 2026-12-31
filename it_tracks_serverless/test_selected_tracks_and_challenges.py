@@ -51,7 +51,7 @@ class TestTrackRepository:
     skip_challenges = {
         "eql": ["esql-eql-command"],
         "github_archive": ["scaling-search"],  # (flaky due to shard recovery)
-        "nyc_taxis": ["esql-views"],
+        "nyc_taxis": ["esql-views", "esql-into"],
         "tsdb": ["downsample"],
         "tsdb_k8s_queries": ["esql"],
     }

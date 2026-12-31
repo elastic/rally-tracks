@@ -88,6 +88,19 @@ Note: `include_target_throughput` parameter is ignored in this challenge.
 * `as_time_periods` (default: [300,300,300]): An array with time period, in seconds, of every step.
 * `as_target_throughputs` (default: [2,4,8]): An array with target throughput of each step, expressed in requests/s. Please use `bulk_size` parameter to translate this into docs/s. Target throughput is not configured if the values specified in this array are negative.
 
+### Parameters specific to esql-into challenge
+
+This challenge measures ES|QL `INTO` (`FROM nyc_taxis [| LIMIT n] | INTO nyc_into_dst`). It needs a snapshot build, where batch indexing is enabled. Every timed run includes the refresh `INTO` does when it finishes, so compare it with bulk indexing followed by a refresh.
+Note: unlike the other challenges, it indexes the source `nyc_taxis` with 3 shards (`number_of_shards` default 3, not 1) and with `bulk_size` 5000 (not 10000).
+
+* `into_rows` (default: 1000000 rows written per run, source sized by `ingest-percentage`): When set, the source holds exactly this many documents (`ingest-doc-count`), so the coordinator and data node placements write the same rows. It must be a multiple of `bulk_size` times `bulk_indexing_clients` (40,000 by default), otherwise Rally rejects it. When unset, including in `--test-mode`, the source is a percentage of the corpus rounded up to whole bulks per client, so it is slightly larger than the row count.
+* `into_modes` (default: ["logsdb_columnar", "columnar", "logsdb", "standard"]): Index mode of the destination.
+* `into_placement` (default: ["coordinator"]): `coordinator` writes from one driver on the coordinator (the `LIMIT` stops the pipeline from being pushed to the data nodes), `data_node` writes from one driver per slice on the data nodes.
+* `into_warmup_runs` (default: 2) and `into_runs` (default: 3): Runs per mode and placement. Every run is its own task, and warm-up runs have `warmup` in their name.
+* `into_dst_shards` (default: 3): Number of shards of the destination index.
+* `into_include_geo` (default: false): Keep the two `geo_point` fields, which currently send the batch down the row path (elastic/elasticsearch#169412).
+* `into_request_timeout` (default: 3600): Request timeout, in seconds, of the `INTO` queries.
+
 ### License
 
 According to the [Open Data Law](https://opendata.cityofnewyork.us/open-data-law/) this data is available as public domain.
